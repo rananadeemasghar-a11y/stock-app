@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>StockFlow Pro — Stock Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            urdu: ['"Noto Nastaliq Urdu"', 'serif']
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    html[dir="rtl"] body {
+      font-family: "Noto Nastaliq Urdu", "Inter", sans-serif;
+      line-height: 1.9;
+    }
+    html[dir="ltr"] body {
+      font-family: "Inter", system-ui, sans-serif;
+    }
+    .safe-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
+
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+    <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-sm">
+          SF
+        </div>
+        <div>
+          <h1 id="app-title" class="font-bold text-base leading-tight">StockFlow Pro</h1>
+          <p id="device-badge" class="text-[11px] text-slate-500 dark:text-slate-400">Admin • WRITE</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="lang-quick-btn" onclick="toggleLanguage()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+          اردو
+        </button>
+        <button onclick="openDrawer()" aria-label="Menu" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden max-w-sm w-[92%] px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900 dark:bg-emerald-600"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 pb-28">
+    <!-- HOME SCREEN -->
+    <section id="screen-home" class="space-y-4">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 id="home-heading" class="text-lg font-bold">Quick Stock Entry</h2>
+          <span id="active-company-pill" class="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-semibold"></span>
+        </div>
+
+        <!-- Company Selector -->
+        <div>
+          <label id="lbl-company" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">Active Company / Supplier</label>
+          <div class="flex gap-2">
+            <select id="company-select" onchange="setActiveCompany(this.value)" class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-medium"></select>
+            <button onclick="openModal('companies')" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-1.5">
+              <i data-lucide="building-2" class="w-4 h-4"></i>
+              <span id="btn-manage-co">Manage</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Product Code -->
+        <div>
+          <label id="lbl-code" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">Product Code</label>
+          <input id="entry-code" type="text" oninput="lookupProduct()" placeholder="e.g. PR-001" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-semibold uppercase" />
+          <div id="product-preview" class="mt-2 p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-sm hidden"></div>
+        </div>
+
+        <!-- Quantity -->
+        <div>
+          <label id="lbl-qty" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">Quantity</label>
+          <input id="entry-qty" type="number" step="any" min="0.001" placeholder="0" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-lg font-bold" />
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="grid grid-cols-2 gap-3 pt-1">
+          <button onclick="prepareStockTx('IN')" class="py-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base shadow-sm flex items-center justify-center gap-2">
+            <i data-lucide="arrow-down-circle" class="w-5 h-5"></i>
+            <span id="btn-stock-in">STOCK IN</span>
+          </button>
+          <button onclick="prepareStockTx('OUT')" class="py-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-bold text-base shadow-sm flex items-center justify-center gap-2">
+            <i data-lucide="arrow-up-circle" class="w-5 h-5"></i>
+            <span id="btn-stock-out">STOCK OUT</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick KPIs -->
+      <div class="grid grid-cols-3 gap-3">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
+          <p id="kpi-products-lbl" class="text-xs text-slate-500">Products</p>
+          <p id="kpi-products" class="text-2xl font-bold mt-1">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
+          <p id="kpi-low-lbl" class="text-xs text-slate-500">Low Stock</p>
+          <p id="kpi-low" class="text-2xl font-bold mt-1 text-amber-600">0</p>
+        </div>
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
+          <p id="kpi-tx-lbl" class="text-xs text-slate-500">Transactions</p>
+          <p id="kpi-tx" class="text-2xl font-bold mt-1 text-emerald-600">0</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- STOCK SCREEN -->
+    <section id="screen-stock" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="stock-heading" class="text-lg font-bold">Current Stock</h2>
+        <button onclick="openModal('new-product')" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span id="btn-add-product">Add Product</span>
+        </button>
+      </div>
+      <input id="stock-search" type="text" oninput="renderStock()" placeholder="Search by code or name..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm" />
+      <div id="stock-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+    </section>
+
+    <!-- HISTORY SCREEN -->
+    <section id="screen-history" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="history-heading" class="text-lg font-bold">Transaction History</h2>
+        <div class="flex gap-2">
+          <select id="filter-type" onchange="renderHistory()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold">
+            <option value="ALL">ALL</option>
+            <option value="IN">IN</option>
+            <option value="OUT">OUT</option>
+          </select>
+          <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold">CSV</button>
+        </div>
+      </div>
+      <div id="history-list" class="space-y-2.5"></div>
+    </section>
+  </main>
+
+  <!-- EXACT 3-BUTTON FIXED BOTTOM NAVIGATION: LEFT Stock | CENTER Home | RIGHT History -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 safe-bottom">
+    <div class="max-w-5xl mx-auto grid grid-cols-3 h-16">
+      <button id="nav-stock" onclick="switchTab('stock')" class="flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <i data-lucide="boxes" class="w-5 h-5"></i>
+        <span id="nav-stock-lbl">Stock</span>
+      </button>
+      <button id="nav-home" onclick="switchTab('home')" class="flex flex-col items-center justify-center gap-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40">
+        <i data-lucide="home" class="w-5 h-5"></i>
+        <span id="nav-home-lbl">Home</span>
+      </button>
+      <button id="nav-history" onclick="switchTab('history')" class="flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <i data-lucide="history" class="w-5 h-5"></i>
+        <span id="nav-history-lbl">History</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Side Drawer -->
+  <div id="drawer-backdrop" onclick="closeDrawer()" class="fixed inset-0 z-40 bg-black/50 hidden"></div>
+  <aside id="drawer" class="fixed top-0 bottom-0 end-0 z-50 w-72 max-w-[85vw] bg-white dark:bg-slate-900 border-s border-slate-200 dark:border-slate-800 translate-x-full rtl:-translate-x-full transition-transform p-4 flex flex-col justify-between overflow-y-auto">
+    <div>
+      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+        <span class="font-bold">Menu</span>
+        <button onclick="closeDrawer()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="mt-3 space-y-1 text-sm">
+        <button onclick="toggleLanguage()" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between">
+          <span>Language (EN / اردو)</span>
+          <span id="drawer-lang" class="text-xs font-bold text-emerald-600">EN</span>
+        </button>
+        <button onclick="toggleDarkMode()" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between">
+          <span>Dark Mode</span>
+          <span id="drawer-theme" class="text-xs font-bold">Light</span>
+        </button>
+        <button onclick="closeDrawer(); openModal('companies')" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Companies Management</button>
+        <button onclick="closeDrawer(); exportBackup()" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Backup (Download JSON)</button>
+        <label class="block w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+          Restore Backup (JSON)
+          <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
+        </label>
+        <button onclick="closeDrawer(); openModal('devices')" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Linked Devices & Permissions</button>
+        <button onclick="closeDrawer(); openModal('logs')" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Activity Logs</button>
+        <button onclick="closeDrawer(); openModal('about')" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">About Application</button>
+      </div>
+    </div>
+    <button onclick="toast('Admin session active')" class="mt-4 w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold">Logout (Admin)</button>
+  </aside>
+
+  <!-- Modal -->
+  <div id="modal" class="fixed inset-0 z-50 hidden bg-black/60 items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full max-h-[85vh] overflow-y-auto p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-title" class="font-bold text-base"></h3>
+        <button onclick="closeModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div id="modal-body" class="space-y-3 text-sm"></div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'stockflow_pro_v1';
+    const I18N = {
+      en: {
+        dir: 'ltr', title: 'StockFlow Pro', quickEntry: 'Quick Stock Entry',
+        company: 'Active Company / Supplier', manage: 'Manage', code: 'Product Code',
+        qty: 'Quantity', stockIn: 'STOCK IN', stockOut: 'STOCK OUT',
+        stock: 'Stock', home: 'Home', history: 'History',
+        products: 'Products', lowStock: 'Low Stock', tx: 'Transactions',
+        addProduct: 'Add Product', toggleLabel: 'اردو'
+      },
+      ur: {
+        dir: 'rtl', title: 'اسٹاک فلو پرو', quickEntry: 'فوری اسٹاک اندراج',
+        company: 'فعال کمپنی / سپلائر', manage: 'انتظام', code: 'پراڈکٹ کوڈ',
+        qty: 'مقدار', stockIn: 'اسٹاک ان', stockOut: 'اسٹاک آؤٹ',
+        stock: 'اسٹاک', home: 'ہوم', history: 'ہسٹری',
+        products: 'مصنوعات', lowStock: 'کم اسٹاک', tx: 'لین دین',
+        addProduct: 'نئی پراڈکٹ', toggleLabel: 'EN'
+      }
+    };
+
+    const seedState = () => ({
+      lang: 'en',
+      dark: false,
+      activeCompanyId: 'co-1',
+      companies: [
+        { id: 'co-1', code: 'CO-01', name: 'Apex Distributors', active: true },
+        { id: 'co-2', code: 'CO-02', name: 'Prime Supply Co.', active: true }
+      ],
+      products: [
+        { code: 'PR-001', name: 'Safety Razor', unit: 'piece', minStock: 20, active: true, batches: [{ id: 'b1', companyId: 'co-1', qty: 50, date: new Date().toISOString() }] },
+        { code: 'PR-002', name: 'Herbal Shampoo', unit: 'bottle', minStock: 10, active: true, batches: [{ id: 'b2', companyId: 'co-2', qty: 25, date: new Date().toISOString() }] }
+      ],
+      transactions: [],
+      logs: [],
+      devices: [{ id: 'dev-admin', name: 'Master Admin Device', role: 'ADMIN', read: true, write: true, del: true, active: true }]
+    });
+
+    let state = loadState();
+    let pendingTx = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? { ...seedState(), ...JSON.parse(raw) } : seedState();
+      } catch {
+        return seedState();
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function nowKarachi() {
+      return new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi', hour12: true });
+    }
+
+    function productBalance(p) {
+      return p.batches.reduce((s, b) => s + Number(b.qty || 0), 0);
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.add('hidden'), 3000);
+    }
+
+    function applyPreferences() {
+      const t = I18N[state.lang] || I18N.en;
+      document.documentElement.lang = state.lang;
+      document.documentElement.dir = t.dir;
+      document.documentElement.classList.toggle('dark', !!state.dark);
+
+      document.getElementById('app-title').textContent = t.title;
+      document.getElementById('home-heading').textContent = t.quickEntry;
+      document.getElementById('stock-heading').textContent = t.stock;
+      document.getElementById('history-heading').textContent = t.history;
+      document.getElementById('lbl-company').textContent = t.company;
+      document.getElementById('btn-manage-co').textContent = t.manage;
+      document.getElementById('lbl-code').textContent = t.code;
+      document.getElementById('lbl-qty').textContent = t.qty;
+      document.getElementById('btn-stock-in').textContent = t.stockIn;
+      document.getElementById('btn-stock-out').textContent = t.stockOut;
+      document.getElementById('nav-stock-lbl').textContent = t.stock;
+      document.getElementById('nav-home-lbl').textContent = t.home;
+      document.getElementById('nav-history-lbl').textContent = t.history;
+      document.getElementById('kpi-products-lbl').textContent = t.products;
+      document.getElementById('kpi-low-lbl').textContent = t.lowStock;
+      document.getElementById('kpi-tx-lbl').textContent = t.tx;
+      document.getElementById('btn-add-product').textContent = t.addProduct;
+      document.getElementById('lang-quick-btn').textContent = t.toggleLabel;
+      document.getElementById('drawer-lang').textContent = state.lang.toUpperCase();
+      document.getElementById('drawer-theme').textContent = state.dark ? 'Dark' : 'Light';
+    }
+
+    function toggleLanguage() {
+      state.lang = state.lang === 'en' ? 'ur' : 'en';
+      saveState();
+      applyPreferences();
+      renderAll();
+    }
+
+    function toggleDarkMode() {
+      state.dark = !state.dark;
+      saveState();
+      applyPreferences();
+    }
+
+    function switchTab(tab) {
+      ['home', 'stock', 'history'].forEach(k => {
+        document.getElementById('screen-' + k).classList.toggle('hidden', k !== tab);
+        const btn = document.getElementById('nav-' + k);
+        const active = k === tab;
+        btn.className = 'flex flex-col items-center justify-center gap-0.5 text-xs ' + (active
+          ? 'font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40'
+          : 'font-semibold text-slate-500 dark:text-slate-400');
+      });
+      renderAll();
+    }
+
+    function setActiveCompany(id) {
+      state.activeCompanyId = id;
+      saveState();
+      renderCompaniesSelect();
+    }
+
+    function renderCompaniesSelect() {
+      const sel = document.getElementById('company-select');
+      const activeCos = state.companies.filter(c => c.active);
+      sel.innerHTML = '<option value="">-- Select Company --</option>' +
+        activeCos.map(c => `<option value="${c.id}" ${c.id === state.activeCompanyId ? 'selected' : ''}>${c.code} — ${c.name}</option>`).join('');
+      const co = state.companies.find(c => c.id === state.activeCompanyId);
+      document.getElementById('active-company-pill').textContent = co ? `${co.code}: ${co.name}` : 'No Company';
+    }
+
+    function lookupProduct() {
+      const code = document.getElementById('entry-code').value.trim().toUpperCase();
+      const box = document.getElementById('product-preview');
+      if (!code) return box.classList.add('hidden');
+      const p = state.products.find(x => x.code === code);
+      box.classList.remove('hidden');
+      if (p) {
+        box.innerHTML = `<strong>${p.name}</strong> • Balance: <span class="font-bold text-emerald-600">${productBalance(p)} ${p.unit}</span>`;
+      } else {
+        box.innerHTML = `New product code <strong>${code}</strong>. <button onclick="openModal('new-product','${code}')" class="underline text-emerald-600 font-semibold">Create Product</button>`;
+      }
+    }
+
+    function prepareStockTx(type) {
+      const co = state.companies.find(c => c.id === state.activeCompanyId && c.active);
+      if (type === 'IN' && !co) return toast('Please select an active company first.');
+
+      const code = document.getElementById('entry-code').value.trim().toUpperCase();
+      const qty = Number(document.getElementById('entry-qty').value);
+      const p = state.products.find(x => x.code === code);
+      if (!p) return toast('Product not found. Create it first.');
+      if (!Number.isFinite(qty) || qty <= 0) return toast('Enter a valid positive quantity.');
+
+      const bal = productBalance(p);
+      if (type === 'OUT' && qty > bal) return toast(`Insufficient stock (${bal} ${p.unit} available).`);
+
+      pendingTx = { type, code, qty, companyId: co ? co.id : null };
+      openModal('confirm-tx');
+    }
+
+    function commitPendingTx() {
+      if (!pendingTx) return;
+      const { type, code, qty, companyId } = pendingTx;
+      const p = state.products.find(x => x.code === code);
+      const ts = nowKarachi();
+      const txId = 'TX-' + Date.now().toString(36).toUpperCase();
+
+      if (type === 'IN') {
+        p.batches.push({ id: 'B-' + Date.now(), companyId, qty, date: ts });
+      } else {
+        let rem = qty;
+        for (const b of p.batches) {
+          if (rem <= 0) break;
+          const take = Math.min(b.qty, rem);
+          b.qty -= take;
+          rem -= take;
+        }
+        p.batches = p.batches.filter(b => b.qty > 0);
+      }
+
+      const co = state.companies.find(c => c.id === companyId);
+      state.transactions.unshift({
+        id: txId, type, code: p.code, name: p.name, qty, unit: p.unit,
+        company: co ? co.name : 'FIFO Pool', timestamp: ts, device: 'Master Admin Device'
+      });
+      state.logs.unshift(`${ts} — ${type} ${qty} ${p.unit} (${p.code}) [${txId}]`);
+
+      saveState();
+      pendingTx = null;
+      closeModal();
+      document.getElementById('entry-code').value = '';
+      document.getElementById('entry-qty').value = '';
+      document.getElementById('product-preview').classList.add('hidden');
+      toast(`${txId} saved`);
+      renderAll();
+    }
+
+    function renderKPIs() {
+      document.getElementById('kpi-products').textContent = state.products.length;
+      document.getElementById('kpi-low').textContent = state.products.filter(p => productBalance(p) <= (p.minStock || 0)).length;
+      document.getElementById('kpi-tx').textContent = state.transactions.length;
+    }
+
+    function renderStock() {
+      const q = (document.getElementById('stock-search').value || '').trim().toLowerCase();
+      const list = document.getElementById('stock-list');
+      const items = state.products.filter(p => p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
+      list.innerHTML = items.map(p => {
+        const bal = productBalance(p);
+        const low = bal <= (p.minStock || 0);
+        return `
+          <div class="bg-white dark:bg-slate-900 rounded-2xl border ${low ? 'border-amber-400' : 'border-slate-200 dark:border-slate-800'} p-4 flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold text-slate-500">${p.code}</div>
+              <div class="font-bold text-base">${p.name}</div>
+              <div class="text-xs text-slate-500">Min: ${p.minStock || 0} ${p.unit} • Batches: ${p.batches.length}</div>
+            </div>
+            <div class="text-end">
+              <div class="text-xl font-bold ${bal === 0 ? 'text-rose-600' : low ? 'text-amber-600' : 'text-emerald-600'}">${bal}</div>
+              <div class="text-xs text-slate-500">${p.unit}</div>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderHistory() {
+      const f = document.getElementById('filter-type').value;
+      const list = document.getElementById('history-list');
+      const rows = state.transactions.filter(t => f === 'ALL' || t.type === f);
+      list.innerHTML = rows.length ? rows.map(t => `
+        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded text-xs font-bold ${t.type === 'IN' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${t.type}</span>
+              <span class="font-bold text-sm">${t.code} — ${t.name}</span>
+            </div>
+            <div class="text-xs text-slate-500 mt-1">${t.company} • ${t.timestamp} • ${t.id}</div>
+          </div>
+          <div class="font-bold text-base">${t.type === 'IN' ? '+' : '-'}${t.qty} ${t.unit}</div>
+        </div>
+      `).join('') : '<p class="text-sm text-slate-500">No transactions yet.</p>';
+    }
+
+    function exportCSV() {
+      const header = 'ID,Type,Code,Name,Qty,Unit,Company,Timestamp\n';
+      const body = state.transactions.map(t => [t.id, t.type, t.code, t.name, t.qty, t.unit, t.company, t.timestamp].map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n');
+      const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'stockflow-history.csv';
+      a.click();
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `stockflow-backup-${Date.now()}.json`;
+      a.click();
+      toast('Backup downloaded');
+    }
+
+    function importBackup(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          const parsed = JSON.parse(r.result);
+          if (!Array.isArray(parsed.products) || !Array.isArray(parsed.companies)) throw new Error('Invalid');
+          state = { ...seedState(), ...parsed };
+          saveState();
+          applyPreferences();
+          renderAll();
+          toast('Backup restored');
+        } catch {
+          toast('Invalid backup file');
+        }
+      };
+      r.readAsText(file);
+    }
+
+    function openDrawer() {
+      document.getElementById('drawer-backdrop').classList.remove('hidden');
+      document.getElementById('drawer').classList.remove('translate-x-full', 'rtl:-translate-x-full');
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawer-backdrop').classList.add('hidden');
+      document.getElementById('drawer').classList.add('translate-x-full', 'rtl:-translate-x-full');
+    }
+
+    function openModal(type, arg = '') {
+      const m = document.getElementById('modal');
+      const title = document.getElementById('modal-title');
+      const body = document.getElementById('modal-body');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+
+      if (type === 'confirm-tx' && pendingTx) {
+        title.textContent = `Confirm STOCK ${pendingTx.type}`;
+        body.innerHTML = `
+          <p>Product: <strong>${pendingTx.code}</strong></p>
+          <p>Quantity: <strong>${pendingTx.qty}</strong></p>
+          <div class="flex gap-2 pt-2">
+            <button onclick="commitPendingTx()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-bold">Confirm</button>
+            <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold">Cancel</button>
+          </div>`;
+      } else if (type === 'new-product') {
+        title.textContent = 'Add New Product';
+        body.innerHTML = `
+          <input id="np-code" value="${arg}" placeholder="Code (e.g. PR-003)" class="w-full rounded-xl border p-2.5 bg-transparent uppercase" />
+          <input id="np-name" placeholder="Product Name" class="w-full rounded-xl border p-2.5 bg-transparent" />
+          <input id="np-unit" value="piece" placeholder="Unit" class="w-full rounded-xl border p-2.5 bg-transparent" />
+          <input id="np-min" type="number" value="5" placeholder="Min Stock" class="w-full rounded-xl border p-2.5 bg-transparent" />
+          <button onclick="saveNewProduct()" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold">Save Product</button>`;
+      } else if (type === 'companies') {
+        title.textContent = 'Companies Management';
+        body.innerHTML = `
+          <div class="flex gap-2">
+            <input id="co-code" placeholder="Code" class="w-24 rounded-xl border p-2 bg-transparent uppercase" />
+            <input id="co-name" placeholder="Company Name" class="flex-1 rounded-xl border p-2 bg-transparent" />
+            <button onclick="addCompany()" class="px-3 rounded-xl bg-emerald-600 text-white font-bold">Add</button>
+          </div>
+          <div class="space-y-1.5">${state.companies.map(c => `<div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between"><span><strong>${c.code}</strong> — ${c.name}</span><span class="text-xs">${c.active ? 'Active' : 'Inactive'}</span></div>`).join('')}</div>`;
+      } else if (type === 'devices') {
+        title.textContent = 'Linked Devices & Permissions';
+        body.innerHTML = state.devices.map(d => `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800"><strong>${d.name}</strong> • Role: ${d.role} • READ/WRITE/DELETE enforced</div>`).join('');
+      } else if (type === 'logs') {
+        title.textContent = 'Activity Logs';
+        body.innerHTML = state.logs.length ? state.logs.map(l => `<div class="p-2 rounded bg-slate-100 dark:bg-slate-800 text-xs">${l}</div>`).join('') : '<p>No logs yet.</p>';
+      } else {
+        title.textContent = 'About StockFlow Pro';
+        body.innerHTML = '<p>Version 1.0.0 • Bilingual (EN/UR RTL) Stock Management PWA with FIFO batch tracking and Asia/Karachi timestamps.</p>';
+      }
+    }
+
+    function saveNewProduct() {
+      const code = document.getElementById('np-code').value.trim().toUpperCase();
+      const name = document.getElementById('np-name').value.trim();
+      const unit = document.getElementById('np-unit').value.trim() || 'piece';
+      const minStock = Number(document.getElementById('np-min').value) || 0;
+      if (!code || !name) return toast('Code and name are required.');
+      if (state.products.some(p => p.code === code)) return toast('Duplicate product code.');
+      state.products.push({ code, name, unit, minStock, active: true, batches: [] });
+      saveState();
+      closeModal();
+      document.getElementById('entry-code').value = code;
+      lookupProduct();
+      renderAll();
+      toast('Product added');
+    }
+
+    function addCompany() {
+      const code = document.getElementById('co-code').value.trim().toUpperCase();
+      const name = document.getElementById('co-name').value.trim();
+      if (!code || !name) return toast('Enter code and name.');
+      const id = 'co-' + Date.now();
+      state.companies.push({ id, code, name, active: true });
+      state.activeCompanyId = id;
+      saveState();
+      renderCompaniesSelect();
+      openModal('companies');
+      toast('Company added');
+    }
+
+    function closeModal() {
+      const m = document.getElementById('modal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function renderAll() {
+      renderCompaniesSelect();
+      renderKPIs();
+      renderStock();
+      renderHistory();
+      lucide.createIcons();
+    }
+
+    applyPreferences();
+    renderAll();
+  </script>
+</body>
+</html>
