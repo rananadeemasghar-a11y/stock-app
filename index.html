@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
@@ -28,25 +29,43 @@
       serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
+    // APNI FIREBASE SETTINGS -> GENERAL -> STOCKFLOW SE REAL VALUES YAHAN DALEIN
     const firebaseConfig = {
-      apiKey: "AIzaSyD-PLACEHOLDER-OR-YOUR-KEY",
+      apiKey: "YOUR_REAL_API_KEY",
       authDomain: "stockflow-b57a7.firebaseapp.com",
       projectId: "stockflow-b57a7",
       storageBucket: "stockflow-b57a7.appspot.com",
-      messagingSenderId: "000000000000",
-      appId: "1:000000000000:web:000000000000"
+      messagingSenderId: "YOUR_REAL_SENDER_ID",
+      appId: "YOUR_REAL_APP_ID"
     };
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
     const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
 
     let currentUser = null;
     let items = [];
     let unsubscribeItems = null;
+    let qrScanner = null;
+    let isSigningIn = false;
 
     const LOCAL_KEY = "stockflow_items_v1";
+
+    function showAuthError(msg) {
+      const box = document.getElementById("authError");
+      if (!box) return;
+      box.textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    function clearAuthError() {
+      const box = document.getElementById("authError");
+      if (!box) return;
+      box.textContent = "";
+      box.classList.add("hidden");
+    }
 
     function loadLocalItems() {
       try {
@@ -70,6 +89,14 @@
       el.className = isError
         ? "text-xs px-2.5 py-1 rounded-full bg-red-900/60 text-red-200 border border-red-700"
         : "text-xs px-2.5 py-1 rounded-full bg-emerald-900/60 text-emerald-200 border border-emerald-700";
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
     function renderItems() {
@@ -105,14 +132,6 @@
       if (window.lucide) window.lucide.createIcons();
     }
 
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
     function subscribeUserItems(uid) {
       if (unsubscribeItems) unsubscribeItems();
       const colRef = collection(db, "users", uid, "items");
@@ -133,15 +152,34 @@
     }
 
     window.loginWithGoogle = async function () {
+      if (isSigningIn) return;
+      isSigningIn = true;
+      clearAuthError();
+
+      const btn = document.getElementById("googleBtn");
+      if (btn) btn.disabled = true;
+
       try {
-        setStatus("Signing in...");
         await signInWithPopup(auth, provider);
       } catch (err) {
-        if (err.code === "auth/popup-blocked" || err.code === "auth/cancelled-popup-request") {
-          await signInWithRedirect(auth, provider);
-        } else {
-          setStatus("Login failed: " + err.message, true);
+        console.error("Google login error:", err);
+        if (err.code === "auth/api-key-not-valid.-please-pass-a-valid-api-key.") {
+          showAuthError("Firebase apiKey galat ya placeholder hai. Project Settings se real apiKey dalein.");
+        } else if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment") {
+          try {
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirErr) {
+            showAuthError("Redirect login fail: " + (redirErr.message || redirErr.code));
+          }
+        } else if (err.code === "auth/unauthorized-domain") {
+          showAuthError("Domain authorized nahi hai. Firebase Auth Settings mein rananadeemasghar-a11y.github.io check karein.");
+        } else if (err.code !== "auth/popup-closed-by-user") {
+          showAuthError("Login error: " + (err.message || err.code));
         }
+      } finally {
+        isSigningIn = false;
+        if (btn) btn.disabled = false;
       }
     };
 
@@ -212,15 +250,11 @@
 
       const baseUrl = "https://rananadeemasghar-a11y.github.io/stock-app/";
       const shareUrl = currentUser
-        ? `${baseUrl}?uid=${encodeURIComponent(currentUser.uid)}`
+        ? `${baseUrl}?pair=${encodeURIComponent(currentUser.uid)}`
         : baseUrl;
 
       linkText.textContent = shareUrl;
-      new QRCode(container, {
-        text: shareUrl,
-        width: 196,
-        height: 196
-      });
+      new QRCode(container, { text: shareUrl, width: 196, height: 196 });
       modal.classList.remove("hidden");
     };
 
@@ -228,7 +262,53 @@
       document.getElementById("qrModal").classList.add("hidden");
     };
 
-    getRedirectResult(auth).catch(() => {});
+    window.openScanModal = async function () {
+      const modal = document.getElementById("scanModal");
+      modal.classList.remove("hidden");
+      clearAuthError();
+
+      try {
+        if (!qrScanner) {
+          qrScanner = new Html5Qrcode("qrReader");
+        }
+        await qrScanner.start(
+          { facingMode: "environment" },
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          (decodedText) => {
+            window.closeScanModal();
+            try {
+              const url = new URL(decodedText);
+              const pairId = url.searchParams.get("pair");
+              if (pairId) {
+                localStorage.setItem("stockflow_paired_uid", pairId);
+                alert("Device pair code save ho gaya. Ab Google Sign-In karein ya owner permission verify karein.");
+              } else {
+                window.location.href = decodedText;
+              }
+            } catch {
+              showAuthError("Invalid QR code.");
+            }
+          },
+          () => {}
+        );
+      } catch (err) {
+        showAuthError("Camera start nahi ho saka: " + (err.message || err));
+      }
+    };
+
+    window.closeScanModal = async function () {
+      const modal = document.getElementById("scanModal");
+      modal.classList.add("hidden");
+      if (qrScanner && qrScanner.isScanning) {
+        try { await qrScanner.stop(); } catch {}
+      }
+    };
+
+    getRedirectResult(auth).catch((err) => {
+      if (err && err.code) {
+        showAuthError("Redirect result error: " + err.code);
+      }
+    });
 
     onAuthStateChanged(auth, (user) => {
       currentUser = user;
@@ -254,16 +334,24 @@
   </script>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
-  <!-- Login Screen -->
+  <!-- Login Screen (2 Options: Google + QR Scan) -->
   <div id="authScreen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
       <div class="space-y-1 text-center">
         <h1 class="text-2xl font-bold text-white">StockFlow Pro</h1>
-        <p class="text-sm text-slate-400">Apne Gmail account se sign-in karein taake stock cloud mein sync ho.</p>
+        <p class="text-sm text-slate-400">Gmail se sign-in karein ya doosre device ka QR scan karke link karein.</p>
       </div>
-      <button onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-xl bg-white text-slate-900 font-semibold hover:bg-slate-100 transition flex items-center justify-center gap-2">
+
+      <div id="authError" class="hidden text-xs text-red-200 bg-red-950/70 border border-red-700 rounded-xl p-3"></div>
+
+      <button id="googleBtn" onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-xl bg-white text-slate-900 font-semibold hover:bg-slate-100 transition flex items-center justify-center gap-2">
         <i data-lucide="log-in" class="w-5 h-5"></i>
         Continue with Google
+      </button>
+
+      <button onclick="openScanModal()" class="w-full py-3 px-4 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-500 transition flex items-center justify-center gap-2">
+        <i data-lucide="qr-code" class="w-5 h-5"></i>
+        Link Device via QR Code
       </button>
     </div>
   </div>
@@ -310,13 +398,22 @@
     <section id="itemsList" class="space-y-2.5"></section>
   </div>
 
-  <!-- QR Modal -->
+  <!-- Show QR Modal -->
   <div id="qrModal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
     <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-4 text-center">
       <h2 class="text-lg font-bold text-white">Device QR Link</h2>
       <div id="qrBox" class="flex justify-center bg-white p-3 rounded-xl"></div>
       <p id="qrLinkText" class="text-xs text-slate-400 break-all"></p>
       <button onclick="closeQrModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">Close</button>
+    </div>
+  </div>
+
+  <!-- Scan QR Modal -->
+  <div id="scanModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-4 text-center">
+      <h2 class="text-lg font-bold text-white">QR Code Scan Karein</h2>
+      <div id="qrReader" class="w-full rounded-xl overflow-hidden bg-black"></div>
+      <button onclick="closeScanModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">Cancel</button>
     </div>
   </div>
 </body>
