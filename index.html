@@ -161,22 +161,11 @@
 
       try {
         await signInWithPopup(auth, provider);
-      } catch (err) {
+            } catch (err) {
         console.error("Google login error:", err);
-        if (err.code === "auth/api-key-not-valid.-please-pass-a-valid-api-key.") {
-          showAuthError("Firebase apiKey galat ya placeholder hai. Project Settings se real apiKey dalein.");
-        } else if (err.code === "auth/popup-blocked" || err.code === "auth/operation-not-supported-in-this-environment") {
-          try {
-            await signInWithRedirect(auth, provider);
-            return;
-          } catch (redirErr) {
-            showAuthError("Redirect login fail: " + (redirErr.message || redirErr.code));
-          }
-        } else if (err.code === "auth/unauthorized-domain") {
-          showAuthError("Domain authorized nahi hai. Firebase Auth Settings mein rananadeemasghar-a11y.github.io check karein.");
-        } else if (err.code !== "auth/popup-closed-by-user") {
-          showAuthError("Login error: " + (err.message || err.code));
-        }
+        showAuthError("Code: " + (err.code || "unknown") + " | " + (err.message || ""));
+      }
+
       } finally {
         isSigningIn = false;
         if (btn) btn.disabled = false;
