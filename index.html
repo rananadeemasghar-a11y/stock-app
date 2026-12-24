@@ -1,713 +1,323 @@
 <!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>StockFlow Pro — Stock Management</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap" rel="stylesheet">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StockFlow Pro</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'system-ui', 'sans-serif'],
-            urdu: ['"Noto Nastaliq Urdu"', 'serif']
-          }
-        }
-      }
-    }
-  </script>
-  <style>
-    html[dir="rtl"] body {
-      font-family: "Noto Nastaliq Urdu", "Inter", sans-serif;
-      line-height: 1.9;
-    }
-    html[dir="ltr"] body {
-      font-family: "Inter", system-ui, sans-serif;
-    }
-    .safe-bottom {
-      padding-bottom: env(safe-area-inset-bottom, 0px);
-    }
-  </style>
-</head>
-<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col">
-
-  <!-- Top Header -->
-  <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
-    <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between">
-      <div class="flex items-center gap-2.5">
-        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shadow-sm">
-          SF
-        </div>
-        <div>
-          <h1 id="app-title" class="font-bold text-base leading-tight">StockFlow Pro</h1>
-          <p id="device-badge" class="text-[11px] text-slate-500 dark:text-slate-400">Admin • Syncing...</p>
-        </div>
-      </div>
-
-      <div class="flex items-center gap-2">
-        <button id="lang-quick-btn" onclick="toggleLanguage()" class="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
-          اردو
-        </button>
-        <button onclick="openDrawer()" aria-label="Menu" class="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
-          <i data-lucide="menu" class="w-5 h-5"></i>
-        </button>
-      </div>
-    </div>
-  </header>
-
-  <!-- Toast Notification -->
-  <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden max-w-sm w-[92%] px-4 py-3 rounded-xl shadow-lg text-sm font-medium text-white bg-slate-900 dark:bg-emerald-600"></div>
-
-  <!-- Main Content -->
-  <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 pb-28">
-    <!-- HOME SCREEN -->
-    <section id="screen-home" class="space-y-4">
-      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm space-y-4">
-        <div class="flex items-center justify-between gap-2">
-          <h2 id="home-heading" class="text-lg font-bold">Quick Stock Entry</h2>
-          <span id="active-company-pill" class="text-xs px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 font-semibold"></span>
-        </div>
-
-        <!-- Company Selector -->
-        <div>
-          <label id="lbl-company" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">Active Company / Supplier</label>
-          <div class="flex gap-2">
-            <select id="company-select" onchange="setActiveCompany(this.value)" class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2.5 text-sm font-medium"></select>
-            <button onclick="openModal('companies')" class="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-1.5">
-              <i data-lucide="building-2" class="w-4 h-4"></i>
-              <span id="btn-manage-co">Manage</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Product Code -->
-        <div>
-          <label id="lbl-code" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">Product Code</label>
-          <input id="entry-code" type="text" oninput="lookupProduct()" placeholder="e.g. PR-001" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-base font-semibold uppercase" />
-          <div id="product-preview" class="mt-2 p-3 rounded-xl bg-slate-100 dark:bg-slate-800/80 text-sm hidden"></div>
-        </div>
-
-        <!-- Quantity -->
-        <div>
-          <label id="lbl-qty" class="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-1.5">Quantity</label>
-          <input id="entry-qty" type="number" step="any" min="0.001" placeholder="0" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-lg font-bold" />
-        </div>
-
-        <!-- Action Buttons -->
-        <div class="grid grid-cols-2 gap-3 pt-1">
-          <button id="btn-in-el" onclick="prepareStockTx('IN')" class="py-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base shadow-sm flex items-center justify-center gap-2">
-            <i data-lucide="arrow-down-circle" class="w-5 h-5"></i>
-            <span id="btn-stock-in">STOCK IN</span>
-          </button>
-          <button id="btn-out-el" onclick="prepareStockTx('OUT')" class="py-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-bold text-base shadow-sm flex items-center justify-center gap-2">
-            <i data-lucide="arrow-up-circle" class="w-5 h-5"></i>
-            <span id="btn-stock-out">STOCK OUT</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Quick KPIs -->
-      <div class="grid grid-cols-3 gap-3">
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <p id="kpi-products-lbl" class="text-xs text-slate-500">Products</p>
-          <p id="kpi-products" class="text-2xl font-bold mt-1">0</p>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <p id="kpi-low-lbl" class="text-xs text-slate-500">Low Stock</p>
-          <p id="kpi-low" class="text-2xl font-bold mt-1 text-amber-600">0</p>
-        </div>
-        <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5">
-          <p id="kpi-tx-lbl" class="text-xs text-slate-500">Transactions</p>
-          <p id="kpi-tx" class="text-2xl font-bold mt-1 text-emerald-600">0</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- STOCK SCREEN -->
-    <section id="screen-stock" class="hidden space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="stock-heading" class="text-lg font-bold">Current Stock</h2>
-        <button onclick="openModal('new-product')" class="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-emerald-600 text-white text-sm font-semibold flex items-center gap-1.5">
-          <i data-lucide="plus" class="w-4 h-4"></i>
-          <span id="btn-add-product">Add Product</span>
-        </button>
-      </div>
-      <input id="stock-search" type="text" oninput="renderStock()" placeholder="Search by code or name..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-sm" />
-      <div id="stock-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
-    </section>
-
-    <!-- HISTORY SCREEN -->
-    <section id="screen-history" class="hidden space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="history-heading" class="text-lg font-bold">Transaction History</h2>
-        <div class="flex gap-2">
-          <select id="filter-type" onchange="renderHistory()" class="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold">
-            <option value="ALL">ALL</option>
-            <option value="IN">IN</option>
-            <option value="OUT">OUT</option>
-          </select>
-          <button onclick="exportCSV()" class="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold">CSV</button>
-        </div>
-      </div>
-      <div id="history-list" class="space-y-2.5"></div>
-    </section>
-  </main>
-
-  <!-- EXACT 3-BUTTON FIXED BOTTOM NAVIGATION -->
-  <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 safe-bottom">
-    <div class="max-w-5xl mx-auto grid grid-cols-3 h-16">
-      <button id="nav-stock" onclick="switchTab('stock')" class="flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-        <i data-lucide="boxes" class="w-5 h-5"></i>
-        <span id="nav-stock-lbl">Stock</span>
-      </button>
-      <button id="nav-home" onclick="switchTab('home')" class="flex flex-col items-center justify-center gap-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40">
-        <i data-lucide="home" class="w-5 h-5"></i>
-        <span id="nav-home-lbl">Home</span>
-      </button>
-      <button id="nav-history" onclick="switchTab('history')" class="flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-        <i data-lucide="history" class="w-5 h-5"></i>
-        <span id="nav-history-lbl">History</span>
-      </button>
-    </div>
-  </nav>
-
-  <!-- Side Drawer -->
-  <div id="drawer-backdrop" onclick="closeDrawer()" class="fixed inset-0 z-40 bg-black/50 hidden"></div>
-  <aside id="drawer" class="fixed top-0 bottom-0 end-0 z-50 w-72 max-w-[85vw] bg-white dark:bg-slate-900 border-s border-slate-200 dark:border-slate-800 translate-x-full rtl:-translate-x-full transition-transform p-4 flex flex-col justify-between overflow-y-auto">
-    <div>
-      <div class="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-        <span class="font-bold">Menu</span>
-        <button onclick="closeDrawer()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <div class="mt-3 space-y-1 text-sm">
-        <button onclick="toggleLanguage()" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between">
-          <span>Language (EN / اردو)</span>
-          <span id="drawer-lang" class="text-xs font-bold text-emerald-600">EN</span>
-        </button>
-        <button onclick="toggleDarkMode()" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center justify-between">
-          <span>Dark Mode</span>
-          <span id="drawer-theme" class="text-xs font-bold">Light</span>
-        </button>
-        <button onclick="closeDrawer(); openModal('companies')" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Companies Management</button>
-        <button onclick="closeDrawer(); exportBackup()" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Backup (Download JSON)</button>
-        <label class="block w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
-          Restore Backup (JSON)
-          <input type="file" accept=".json" onchange="importBackup(event)" class="hidden" />
-        </label>
-        <button onclick="closeDrawer(); openModal('devices')" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Linked Devices & Permissions</button>
-        <button onclick="closeDrawer(); openModal('logs')" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">Activity Logs</button>
-        <button onclick="closeDrawer(); openModal('about')" class="w-full text-start px-3 py-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800">About Application</button>
-      </div>
-    </div>
-    <button onclick="toast('Admin session active')" class="mt-4 w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-sm font-semibold">Logout (Admin)</button>
-  </aside>
-
-  <!-- Modal -->
-  <div id="modal" class="fixed inset-0 z-50 hidden bg-black/60 items-center justify-center p-4">
-    <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 max-w-lg w-full max-h-[85vh] overflow-y-auto p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 id="modal-title" class="font-bold text-base"></h3>
-        <button onclick="closeModal()" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
-      </div>
-      <div id="modal-body" class="space-y-3 text-sm"></div>
-    </div>
-  </div>
-
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
-      getFirestore, collection, doc, setDoc, onSnapshot,
-      runTransaction, query, orderBy, limit
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult,
+      signOut,
+      onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getFirestore,
+      collection,
+      doc,
+      setDoc,
+      deleteDoc,
+      onSnapshot,
+      serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyCmLarHOWWSH_x1Tw4ZInS9B259d_fvZ5s",
+      apiKey: "AIzaSyD-PLACEHOLDER-OR-YOUR-KEY",
       authDomain: "stockflow-b57a7.firebaseapp.com",
       projectId: "stockflow-b57a7",
-      storageBucket: "stockflow-b57a7.firebasestorage.app",
-      messagingSenderId: "171561348134",
-      appId: "1:171561348134:web:fbcbebde33f07e7f618ae7",
-      measurementId: "G-Z6FYV5E26Y"
+      storageBucket: "stockflow-b57a7.appspot.com",
+      messagingSenderId: "000000000000",
+      appId: "1:000000000000:web:000000000000"
     };
 
     const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
     const db = getFirestore(app);
+    const provider = new GoogleAuthProvider();
 
-    const STORAGE_KEY = 'stockflow_pro_prefs_v1';
-    const I18N = {
-      en: {
-        dir: 'ltr', title: 'StockFlow Pro', quickEntry: 'Quick Stock Entry',
-        company: 'Active Company / Supplier', manage: 'Manage', code: 'Product Code',
-        qty: 'Quantity', stockIn: 'STOCK IN', stockOut: 'STOCK OUT',
-        stock: 'Stock', home: 'Home', history: 'History',
-        products: 'Products', lowStock: 'Low Stock', tx: 'Transactions',
-        addProduct: 'Add Product', toggleLabel: 'اردو'
-      },
-      ur: {
-        dir: 'rtl', title: 'اسٹاک فلو پرو', quickEntry: 'فوری اسٹاک اندراج',
-        company: 'فعال کمپنی / سپلائر', manage: 'انتظام', code: 'پراڈکٹ کوڈ',
-        qty: 'مقدار', stockIn: 'اسٹاک ان', stockOut: 'اسٹاک آؤٹ',
-        stock: 'اسٹاک', home: 'ہوم', history: 'ہسٹری',
-        products: 'مصنوعات', lowStock: 'کم اسٹاک', tx: 'لین دین',
-        addProduct: 'نئی پراڈکٹ', toggleLabel: 'EN'
-      }
-    };
+    let currentUser = null;
+    let items = [];
+    let unsubscribeItems = null;
 
-    const prefs = (() => {
+    const LOCAL_KEY = "stockflow_items_v1";
+
+    function loadLocalItems() {
       try {
-        return { lang: 'en', dark: false, activeCompanyId: 'co-1', ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
+        const raw = localStorage.getItem(LOCAL_KEY);
+        return raw ? JSON.parse(raw) : [];
       } catch {
-        return { lang: 'en', dark: false, activeCompanyId: 'co-1' };
+        return [];
       }
-    })();
-
-    const state = {
-      companies: [],
-      products: [],
-      transactions: [],
-      logs: [],
-      devices: [{ id: 'dev-admin', name: 'Master Admin Device', role: 'ADMIN', read: true, write: true, del: true, active: true }],
-      busy: false
-    };
-
-    let pendingTx = null;
-    let seededOnce = false;
-
-    function savePrefs() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
     }
 
-    function setSyncBadge(text, ok = true) {
-      const el = document.getElementById('device-badge');
-      el.textContent = `Admin • ${text}`;
-      el.className = `text-[11px] ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'}`;
-    }
-
-    function nowKarachi() {
-      return new Date().toLocaleString('en-PK', { timeZone: 'Asia/Karachi', hour12: true });
-    }
-
-    function productBalance(p) {
-      return (p.batches || []).reduce((s, b) => s + Number(b.qty || 0), 0);
-    }
-
-    function toast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.remove('hidden');
-      clearTimeout(toast._t);
-      toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
-    }
-
-    function applyPreferences() {
-      const t = I18N[prefs.lang] || I18N.en;
-      document.documentElement.lang = prefs.lang;
-      document.documentElement.dir = t.dir;
-      document.documentElement.classList.toggle('dark', !!prefs.dark);
-
-      document.getElementById('app-title').textContent = t.title;
-      document.getElementById('home-heading').textContent = t.quickEntry;
-      document.getElementById('stock-heading').textContent = t.stock;
-      document.getElementById('history-heading').textContent = t.history;
-      document.getElementById('lbl-company').textContent = t.company;
-      document.getElementById('btn-manage-co').textContent = t.manage;
-      document.getElementById('lbl-code').textContent = t.code;
-      document.getElementById('lbl-qty').textContent = t.qty;
-      document.getElementById('btn-stock-in').textContent = t.stockIn;
-      document.getElementById('btn-stock-out').textContent = t.stockOut;
-      document.getElementById('nav-stock-lbl').textContent = t.stock;
-      document.getElementById('nav-home-lbl').textContent = t.home;
-      document.getElementById('nav-history-lbl').textContent = t.history;
-      document.getElementById('kpi-products-lbl').textContent = t.products;
-      document.getElementById('kpi-low-lbl').textContent = t.lowStock;
-      document.getElementById('kpi-tx-lbl').textContent = t.tx;
-      document.getElementById('btn-add-product').textContent = t.addProduct;
-      document.getElementById('lang-quick-btn').textContent = t.toggleLabel;
-      document.getElementById('drawer-lang').textContent = prefs.lang.toUpperCase();
-      document.getElementById('drawer-theme').textContent = prefs.dark ? 'Dark' : 'Light';
-    }
-
-    window.toggleLanguage = () => {
-      prefs.lang = prefs.lang === 'en' ? 'ur' : 'en';
-      savePrefs();
-      applyPreferences();
-      renderAll();
-    };
-
-    window.toggleDarkMode = () => {
-      prefs.dark = !prefs.dark;
-      savePrefs();
-      applyPreferences();
-    };
-
-    window.switchTab = (tab) => {
-      ['home', 'stock', 'history'].forEach(k => {
-        document.getElementById('screen-' + k).classList.toggle('hidden', k !== tab);
-        const btn = document.getElementById('nav-' + k);
-        const active = k === tab;
-        btn.className = 'flex flex-col items-center justify-center gap-0.5 text-xs ' + (active
-          ? 'font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50/70 dark:bg-emerald-950/40'
-          : 'font-semibold text-slate-500 dark:text-slate-400');
-      });
-      renderAll();
-    };
-
-    window.setActiveCompany = (id) => {
-      prefs.activeCompanyId = id;
-      savePrefs();
-      renderCompaniesSelect();
-    };
-
-    function renderCompaniesSelect() {
-      const sel = document.getElementById('company-select');
-      const activeCos = state.companies.filter(c => c.active !== false);
-      sel.innerHTML = '<option value="">-- Select Company --</option>' +
-        activeCos.map(c => `<option value="${c.id}" ${c.id === prefs.activeCompanyId ? 'selected' : ''}>${c.code} — ${c.name}</option>`).join('');
-      const co = state.companies.find(c => c.id === prefs.activeCompanyId);
-      document.getElementById('active-company-pill').textContent = co ? `${co.code}: ${co.name}` : 'No Company';
-    }
-
-    window.lookupProduct = () => {
-      const code = document.getElementById('entry-code').value.trim().toUpperCase();
-      const box = document.getElementById('product-preview');
-      if (!code) return box.classList.add('hidden');
-      const p = state.products.find(x => x.code === code);
-      box.classList.remove('hidden');
-      if (p) {
-        box.innerHTML = `<strong>${p.name}</strong> • Balance: <span class="font-bold text-emerald-600">${productBalance(p)} ${p.unit}</span>`;
-      } else {
-        box.innerHTML = `New product code <strong>${code}</strong>. <button onclick="openModal('new-product','${code}')" class="underline text-emerald-600 font-semibold">Create Product</button>`;
-      }
-    };
-
-    window.prepareStockTx = (type) => {
-      if (state.busy) return;
-      const co = state.companies.find(c => c.id === prefs.activeCompanyId && c.active !== false);
-      if (type === 'IN' && !co) return toast('Please select an active company first.');
-
-      const code = document.getElementById('entry-code').value.trim().toUpperCase();
-      const qty = Number(document.getElementById('entry-qty').value);
-      const p = state.products.find(x => x.code === code);
-      if (!p) return toast('Product not found. Create it first.');
-      if (!Number.isFinite(qty) || qty <= 0) return toast('Enter a valid positive quantity.');
-
-      const bal = productBalance(p);
-      if (type === 'OUT' && qty > bal) return toast(`Insufficient stock (${bal} ${p.unit} available).`);
-
-      pendingTx = { type, code, qty, companyId: co ? co.id : null };
-      openModal('confirm-tx');
-    };
-
-    window.commitPendingTx = async () => {
-      if (!pendingTx || state.busy) return;
-      state.busy = true;
-      setSyncBadge('Saving...', false);
-
-      const { type, code, qty, companyId } = pendingTx;
-      const ts = nowKarachi();
-      const txId = 'TX-' + Date.now().toString(36).toUpperCase();
-      const co = state.companies.find(c => c.id === companyId);
-
+    function saveLocalItems(data) {
       try {
-        await runTransaction(db, async (transaction) => {
-          const prodRef = doc(db, 'products', code);
-          const snap = await transaction.get(prodRef);
-          if (!snap.exists()) throw new Error('Product not found in cloud');
-
-          const prod = snap.data();
-          let batches = Array.isArray(prod.batches) ? prod.batches.map(b => ({ ...b })) : [];
-
-          if (type === 'IN') {
-            batches.push({ id: 'B-' + Date.now(), companyId, qty, date: ts });
-          } else {
-            let rem = qty;
-            for (const b of batches) {
-              if (rem <= 0) break;
-              const take = Math.min(Number(b.qty || 0), rem);
-              b.qty = Number(b.qty || 0) - take;
-              rem -= take;
-            }
-            if (rem > 0.0001) throw new Error('Insufficient stock');
-            batches = batches.filter(b => Number(b.qty || 0) > 0);
-          }
-
-          transaction.update(prodRef, { batches, updatedAt: Date.now() });
-
-          const txRef = doc(db, 'transactions', txId);
-          transaction.set(txRef, {
-            id: txId, type, code, name: prod.name, qty, unit: prod.unit,
-            company: co ? co.name : 'FIFO Pool',
-            companyId: co ? co.id : null,
-            timestamp: ts, createdAt: Date.now(), device: 'Master Admin Device'
-          });
-
-          const logRef = doc(db, 'logs', 'LOG-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
-          transaction.set(logRef, {
-            text: `${ts} — ${type} ${qty} ${prod.unit} (${code}) [${txId}]`,
-            createdAt: Date.now()
-          });
-        });
-
-        pendingTx = null;
-        closeModal();
-        document.getElementById('entry-code').value = '';
-        document.getElementById('entry-qty').value = '';
-        document.getElementById('product-preview').classList.add('hidden');
-        setSyncBadge('Live Synced', true);
-        toast(`${txId} synced`);
-      } catch (err) {
-        setSyncBadge('Sync Error', false);
-        toast(err.message || 'Transaction failed');
-      } finally {
-        state.busy = false;
-      }
-    };
-
-    function renderKPIs() {
-      document.getElementById('kpi-products').textContent = state.products.length;
-      document.getElementById('kpi-low').textContent = state.products.filter(p => productBalance(p) <= (p.minStock || 0)).length;
-      document.getElementById('kpi-tx').textContent = state.transactions.length;
+        localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
+      } catch {}
     }
 
-    window.renderStock = () => {
-      const q = (document.getElementById('stock-search').value || '').trim().toLowerCase();
-      const list = document.getElementById('stock-list');
-      const items = state.products.filter(p => p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
-      list.innerHTML = items.map(p => {
-        const bal = productBalance(p);
-        const low = bal <= (p.minStock || 0);
-        return `
-          <div class="bg-white dark:bg-slate-900 rounded-2xl border ${low ? 'border-amber-400' : 'border-slate-200 dark:border-slate-800'} p-4 flex items-center justify-between">
-            <div>
-              <div class="text-xs font-bold text-slate-500">${p.code}</div>
-              <div class="font-bold text-base">${p.name}</div>
-              <div class="text-xs text-slate-500">Min: ${p.minStock || 0} ${p.unit} • Batches: ${(p.batches || []).length}</div>
-            </div>
-            <div class="text-end">
-              <div class="text-xl font-bold ${bal === 0 ? 'text-rose-600' : low ? 'text-amber-600' : 'text-emerald-600'}">${bal}</div>
-              <div class="text-xs text-slate-500">${p.unit}</div>
-            </div>
-          </div>`;
-      }).join('');
-    };
+    function setStatus(text, isError = false) {
+      const el = document.getElementById("syncStatus");
+      if (!el) return;
+      el.textContent = text;
+      el.className = isError
+        ? "text-xs px-2.5 py-1 rounded-full bg-red-900/60 text-red-200 border border-red-700"
+        : "text-xs px-2.5 py-1 rounded-full bg-emerald-900/60 text-emerald-200 border border-emerald-700";
+    }
 
-    window.renderHistory = () => {
-      const f = document.getElementById('filter-type').value;
-      const list = document.getElementById('history-list');
-      const rows = state.transactions.filter(t => f === 'ALL' || t.type === f);
-      list.innerHTML = rows.length ? rows.map(t => `
-        <div class="bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3">
+    function renderItems() {
+      const list = document.getElementById("itemsList");
+      const totalQtyEl = document.getElementById("totalQty");
+      const totalSkusEl = document.getElementById("totalSkus");
+
+      totalSkusEl.textContent = items.length;
+      totalQtyEl.textContent = items.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
+
+      if (!items.length) {
+        list.innerHTML = `<div class="text-center text-slate-400 py-8 border border-dashed border-slate-700 rounded-xl">Koi stock item nahi mila. Upar se item add karein.</div>`;
+        return;
+      }
+
+      list.innerHTML = items.map(item => `
+        <div class="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
           <div>
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded text-xs font-bold ${t.type === 'IN' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}">${t.type}</span>
-              <span class="font-bold text-sm">${t.code} — ${t.name}</span>
-            </div>
-            <div class="text-xs text-slate-500 mt-1">${t.company} • ${t.timestamp} • ${t.id}</div>
+            <div class="font-semibold text-white">${escapeHtml(item.name)}</div>
+            <div class="text-xs text-slate-400">SKU: ${escapeHtml(item.sku || "-")}</div>
           </div>
-          <div class="font-bold text-base">${t.type === 'IN' ? '+' : '-'}${t.qty} ${t.unit}</div>
+          <div class="flex items-center gap-3">
+            <button onclick="window.adjustQty('${item.id}', -1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">-</button>
+            <span class="min-w-[2.5rem] text-center font-bold text-emerald-300">${Number(item.qty) || 0}</span>
+            <button onclick="window.adjustQty('${item.id}', 1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">+</button>
+            <button onclick="window.removeItem('${item.id}')" class="text-red-400 hover:text-red-300 p-1.5" title="Delete">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
         </div>
-      `).join('') : '<p class="text-sm text-slate-500">No transactions yet.</p>';
-    };
+      `).join("");
 
-    window.exportCSV = () => {
-      const header = 'ID,Type,Code,Name,Qty,Unit,Company,Timestamp\n';
-      const body = state.transactions.map(t => [t.id, t.type, t.code, t.name, t.qty, t.unit, t.company, t.timestamp].map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n');
-      const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'stockflow-history.csv';
-      a.click();
-    };
+      if (window.lucide) window.lucide.createIcons();
+    }
 
-    window.exportBackup = () => {
-      const payload = {
-        exportedAt: nowKarachi(),
-        companies: state.companies,
-        products: state.products,
-        transactions: state.transactions,
-        logs: state.logs
-      };
-      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `stockflow-backup-${Date.now()}.json`;
-      a.click();
-      toast('Cloud backup downloaded');
-    };
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
 
-    window.importBackup = async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const r = new FileReader();
-      r.onload = async () => {
-        try {
-          const parsed = JSON.parse(r.result);
-          if (!Array.isArray(parsed.products) || !Array.isArray(parsed.companies)) throw new Error('Invalid');
-          for (const c of parsed.companies) {
-            if (c.id) await setDoc(doc(db, 'companies', c.id), c, { merge: true });
-          }
-          for (const p of parsed.products) {
-            if (p.code) await setDoc(doc(db, 'products', p.code), p, { merge: true });
-          }
-          toast('Backup restored to Firestore');
-        } catch {
-          toast('Invalid backup file');
+    function subscribeUserItems(uid) {
+      if (unsubscribeItems) unsubscribeItems();
+      const colRef = collection(db, "users", uid, "items");
+      unsubscribeItems = onSnapshot(
+        colRef,
+        (snap) => {
+          items = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+            .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+          saveLocalItems(items);
+          renderItems();
+          setStatus("Cloud Synced");
+        },
+        (err) => {
+          console.error(err);
+          setStatus("Sync Error: " + err.code, true);
         }
-      };
-      r.readAsText(file);
+      );
+    }
+
+    window.loginWithGoogle = async function () {
+      try {
+        setStatus("Signing in...");
+        await signInWithPopup(auth, provider);
+      } catch (err) {
+        if (err.code === "auth/popup-blocked" || err.code === "auth/cancelled-popup-request") {
+          await signInWithRedirect(auth, provider);
+        } else {
+          setStatus("Login failed: " + err.message, true);
+        }
+      }
     };
 
-    window.openDrawer = () => {
-      document.getElementById('drawer-backdrop').classList.remove('hidden');
-      document.getElementById('drawer').classList.remove('translate-x-full', 'rtl:-translate-x-full');
+    window.logoutUser = async function () {
+      if (unsubscribeItems) unsubscribeItems();
+      await signOut(auth);
     };
 
-    window.closeDrawer = () => {
-      document.getElementById('drawer-backdrop').classList.add('hidden');
-      document.getElementById('drawer').classList.add('translate-x-full', 'rtl:-translate-x-full');
-    };
+    window.addItem = async function (e) {
+      e.preventDefault();
+      const nameEl = document.getElementById("itemName");
+      const skuEl = document.getElementById("itemSku");
+      const qtyEl = document.getElementById("itemQty");
 
-    window.openModal = (type, arg = '') => {
-      const m = document.getElementById('modal');
-      const title = document.getElementById('modal-title');
-      const body = document.getElementById('modal-body');
-      m.classList.remove('hidden');
-      m.classList.add('flex');
+      const name = nameEl.value.trim();
+      const sku = skuEl.value.trim();
+      const qty = Math.max(0, parseInt(qtyEl.value, 10) || 0);
+      if (!name) return;
 
-      if (type === 'confirm-tx' && pendingTx) {
-        title.textContent = `Confirm STOCK ${pendingTx.type}`;
-        body.innerHTML = `
-          <p>Product: <strong>${pendingTx.code}</strong></p>
-          <p>Quantity: <strong>${pendingTx.qty}</strong></p>
-          <div class="flex gap-2 pt-2">
-            <button onclick="commitPendingTx()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-bold">Confirm</button>
-            <button onclick="closeModal()" class="flex-1 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 font-semibold">Cancel</button>
-          </div>`;
-      } else if (type === 'new-product') {
-        title.textContent = 'Add New Product';
-        body.innerHTML = `
-          <input id="np-code" value="${arg}" placeholder="Code (e.g. PR-003)" class="w-full rounded-xl border p-2.5 bg-transparent uppercase" />
-          <input id="np-name" placeholder="Product Name" class="w-full rounded-xl border p-2.5 bg-transparent" />
-          <input id="np-unit" value="piece" placeholder="Unit" class="w-full rounded-xl border p-2.5 bg-transparent" />
-          <input id="np-min" type="number" value="5" placeholder="Min Stock" class="w-full rounded-xl border p-2.5 bg-transparent" />
-          <button onclick="saveNewProduct()" class="w-full py-2.5 rounded-xl bg-emerald-600 text-white font-bold">Save Product</button>`;
-      } else if (type === 'companies') {
-        title.textContent = 'Companies Management';
-        body.innerHTML = `
-          <div class="flex gap-2">
-            <input id="co-code" placeholder="Code" class="w-24 rounded-xl border p-2 bg-transparent uppercase" />
-            <input id="co-name" placeholder="Company Name" class="flex-1 rounded-xl border p-2 bg-transparent" />
-            <button onclick="addCompany()" class="px-3 rounded-xl bg-emerald-600 text-white font-bold">Add</button>
-          </div>
-          <div class="space-y-1.5">${state.companies.map(c => `<div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between"><span><strong>${c.code}</strong> — ${c.name}</span><span class="text-xs">${c.active !== false ? 'Active' : 'Inactive'}</span></div>`).join('')}</div>`;
-      } else if (type === 'devices') {
-        title.textContent = 'Linked Devices & Permissions';
-        body.innerHTML = state.devices.map(d => `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800"><strong>${d.name}</strong> • Role: ${d.role} • Firestore Collections Active</div>`).join('');
-      } else if (type === 'logs') {
-        title.textContent = 'Activity Logs';
-        body.innerHTML = state.logs.length ? state.logs.map(l => `<div class="p-2 rounded bg-slate-100 dark:bg-slate-800 text-xs">${l}</div>`).join('') : '<p>No logs yet.</p>';
+      const id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+      const payload = { name, sku, qty, updatedAt: serverTimestamp() };
+
+      if (currentUser) {
+        await setDoc(doc(db, "users", currentUser.uid, "items", id), payload);
       } else {
-        title.textContent = 'About StockFlow Pro';
-        body.innerHTML = '<p>Version 1.1.0 • Firebase Firestore Multi-Device Sync (companies, products, transactions, logs) with FIFO batch tracking.</p>';
+        items.push({ id, name, sku, qty });
+        saveLocalItems(items);
+        renderItems();
       }
+
+      nameEl.value = "";
+      skuEl.value = "";
+      qtyEl.value = "1";
     };
 
-    window.saveNewProduct = async () => {
-      const code = document.getElementById('np-code').value.trim().toUpperCase();
-      const name = document.getElementById('np-name').value.trim();
-      const unit = document.getElementById('np-unit').value.trim() || 'piece';
-      const minStock = Number(document.getElementById('np-min').value) || 0;
-      if (!code || !name) return toast('Code and name are required.');
-      if (state.products.some(p => p.code === code)) return toast('Duplicate product code.');
-      await setDoc(doc(db, 'products', code), {
-        code, name, unit, minStock, active: true, batches: [], createdAt: Date.now()
-      });
-      closeModal();
-      document.getElementById('entry-code').value = code;
-      renderAll();
-      toast('Product synced to cloud');
-    };
+    window.adjustQty = async function (id, delta) {
+      const target = items.find(i => i.id === id);
+      if (!target) return;
+      const nextQty = Math.max(0, (Number(target.qty) || 0) + delta);
 
-    window.addCompany = async () => {
-      const code = document.getElementById('co-code').value.trim().toUpperCase();
-      const name = document.getElementById('co-name').value.trim();
-      if (!code || !name) return toast('Enter code and name.');
-      const id = 'co-' + Date.now();
-      await setDoc(doc(db, 'companies', id), { id, code, name, active: true, createdAt: Date.now() });
-      prefs.activeCompanyId = id;
-      savePrefs();
-      toast('Company synced to cloud');
-      openModal('companies');
-    };
-
-    window.closeModal = () => {
-      const m = document.getElementById('modal');
-      m.classList.add('hidden');
-      m.classList.remove('flex');
-    };
-
-    function renderAll() {
-      renderCompaniesSelect();
-      renderKPIs();
-      renderStock();
-      renderHistory();
-      lookupProduct();
-      lucide.createIcons();
-    }
-
-    async function seedInitialCloudIfEmpty() {
-      if (seededOnce) return;
-      seededOnce = true;
-      if (state.companies.length === 0) {
-        await setDoc(doc(db, 'companies', 'co-1'), { id: 'co-1', code: 'CO-01', name: 'Apex Distributors', active: true }, { merge: true });
-        await setDoc(doc(db, 'companies', 'co-2'), { id: 'co-2', code: 'CO-02', name: 'Prime Supply Co.', active: true }, { merge: true });
-      }
-      if (state.products.length === 0) {
-        await setDoc(doc(db, 'products', 'PR-001'), {
-          code: 'PR-001', name: 'Safety Razor', unit: 'piece', minStock: 20, active: true,
-          batches: [{ id: 'b1', companyId: 'co-1', qty: 50, date: nowKarachi() }]
+      if (currentUser) {
+        await setDoc(doc(db, "users", currentUser.uid, "items", id), {
+          qty: nextQty,
+          updatedAt: serverTimestamp()
         }, { merge: true });
+      } else {
+        target.qty = nextQty;
+        saveLocalItems(items);
+        renderItems();
       }
-    }
+    };
 
-    applyPreferences();
-    renderAll();
-
-    onSnapshot(collection(db, 'companies'), (snap) => {
-      state.companies = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      if (!prefs.activeCompanyId && state.companies[0]) prefs.activeCompanyId = state.companies[0].id;
-      setSyncBadge('Live Synced', true);
-      renderAll();
-    }, () => setSyncBadge('Offline / Rules', false));
-
-    onSnapshot(collection(db, 'products'), (snap) => {
-      state.products = snap.docs.map(d => ({ code: d.id, ...d.data() }));
-      setSyncBadge('Live Synced', true);
-      renderAll();
-    }, () => setSyncBadge('Offline / Rules', false));
-
-    onSnapshot(query(collection(db, 'transactions'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
-      state.transactions = snap.docs.map(d => d.data());
-      renderKPIs();
-      renderHistory();
-    });
-
-    onSnapshot(query(collection(db, 'logs'), orderBy('createdAt', 'desc'), limit(100)), (snap) => {
-      state.logs = snap.docs.map(d => d.data().text);
-    });
-
-    setTimeout(() => {
-      if (state.companies.length === 0 && state.products.length === 0) {
-        seedInitialCloudIfEmpty().catch(() => {});
+    window.removeItem = async function (id) {
+      if (currentUser) {
+        await deleteDoc(doc(db, "users", currentUser.uid, "items", id));
+      } else {
+        items = items.filter(i => i.id !== id);
+        saveLocalItems(items);
+        renderItems();
       }
-    }, 1500);
+    };
+
+    window.openQrModal = function () {
+      const modal = document.getElementById("qrModal");
+      const container = document.getElementById("qrBox");
+      const linkText = document.getElementById("qrLinkText");
+      container.innerHTML = "";
+
+      const baseUrl = "https://rananadeemasghar-a11y.github.io/stock-app/";
+      const shareUrl = currentUser
+        ? `${baseUrl}?uid=${encodeURIComponent(currentUser.uid)}`
+        : baseUrl;
+
+      linkText.textContent = shareUrl;
+      new QRCode(container, {
+        text: shareUrl,
+        width: 196,
+        height: 196
+      });
+      modal.classList.remove("hidden");
+    };
+
+    window.closeQrModal = function () {
+      document.getElementById("qrModal").classList.add("hidden");
+    };
+
+    getRedirectResult(auth).catch(() => {});
+
+    onAuthStateChanged(auth, (user) => {
+      currentUser = user;
+      const authScreen = document.getElementById("authScreen");
+      const appScreen = document.getElementById("appScreen");
+      const userEmailEl = document.getElementById("userEmail");
+
+      if (user) {
+        authScreen.classList.add("hidden");
+        appScreen.classList.remove("hidden");
+        userEmailEl.textContent = user.email || user.uid;
+        subscribeUserItems(user.uid);
+      } else {
+        if (unsubscribeItems) unsubscribeItems();
+        items = loadLocalItems();
+        renderItems();
+        authScreen.classList.remove("hidden");
+        appScreen.classList.add("hidden");
+        setStatus("Guest / Offline");
+      }
+      if (window.lucide) window.lucide.createIcons();
+    });
   </script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen">
+  <!-- Login Screen -->
+  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-xl">
+      <div class="space-y-1 text-center">
+        <h1 class="text-2xl font-bold text-white">StockFlow Pro</h1>
+        <p class="text-sm text-slate-400">Apne Gmail account se sign-in karein taake stock cloud mein sync ho.</p>
+      </div>
+      <button onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-xl bg-white text-slate-900 font-semibold hover:bg-slate-100 transition flex items-center justify-center gap-2">
+        <i data-lucide="log-in" class="w-5 h-5"></i>
+        Continue with Google
+      </button>
+    </div>
+  </div>
+
+  <!-- Main App -->
+  <div id="appScreen" class="hidden max-w-3xl mx-auto p-4 space-y-5">
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+      <div>
+        <h1 class="text-xl font-bold text-white">StockFlow Pro</h1>
+        <p id="userEmail" class="text-xs text-slate-400"></p>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="syncStatus" class="text-xs px-2.5 py-1 rounded-full bg-emerald-900/60 text-emerald-200 border border-emerald-700">Ready</span>
+        <button onclick="openQrModal()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium flex items-center gap-1.5">
+          <i data-lucide="qr-code" class="w-4 h-4"></i>
+          Device QR
+        </button>
+        <button onclick="logoutUser()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">
+          Logout
+        </button>
+      </div>
+    </header>
+
+    <section class="grid grid-cols-2 gap-3">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs text-slate-400">Total SKUs</div>
+        <div id="totalSkus" class="text-2xl font-bold text-white mt-1">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+        <div class="text-xs text-slate-400">Total Quantity</div>
+        <div id="totalQty" class="text-2xl font-bold text-emerald-400 mt-1">0</div>
+      </div>
+    </section>
+
+    <form onsubmit="addItem(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-slate-900 border border-slate-800 rounded-2xl p-4">
+      <input id="itemName" type="text" required placeholder="Item name" class="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500" />
+      <input id="itemSku" type="text" placeholder="SKU (optional)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500" />
+      <div class="flex gap-2">
+        <input id="itemQty" type="number" min="0" value="1" class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500" />
+        <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-500 rounded-xl px-3 py-2.5 text-sm font-semibold">Add</button>
+      </div>
+    </form>
+
+    <section id="itemsList" class="space-y-2.5"></section>
+  </div>
+
+  <!-- QR Modal -->
+  <div id="qrModal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-4 text-center">
+      <h2 class="text-lg font-bold text-white">Device QR Link</h2>
+      <div id="qrBox" class="flex justify-center bg-white p-3 rounded-xl"></div>
+      <p id="qrLinkText" class="text-xs text-slate-400 break-all"></p>
+      <button onclick="closeQrModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">Close</button>
+    </div>
+  </div>
 </body>
 </html>
