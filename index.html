@@ -406,5 +406,15 @@
       <button onclick="closeScanModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">Cancel</button>
     </div>
   </div>
+  <script>
+  window.addEventListener("error", function (e) {
+    var box = document.getElementById("authError");
+    if (box) {
+      box.textContent = "JS Error: " + e.message;
+      box.classList.remove("hidden");
+    }
+  });
+</script>
+
 </body>
 </html>
