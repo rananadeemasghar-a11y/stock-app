@@ -47,7 +47,7 @@
         </div>
         <div>
           <h1 id="app-title" class="font-bold text-base leading-tight">StockFlow Pro</h1>
-          <p id="device-badge" class="text-[11px] text-slate-500 dark:text-slate-400">Admin • WRITE</p>
+          <p id="device-badge" class="text-[11px] text-slate-500 dark:text-slate-400">Admin • Syncing...</p>
         </div>
       </div>
 
@@ -102,11 +102,11 @@
 
         <!-- Action Buttons -->
         <div class="grid grid-cols-2 gap-3 pt-1">
-          <button onclick="prepareStockTx('IN')" class="py-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base shadow-sm flex items-center justify-center gap-2">
+          <button id="btn-in-el" onclick="prepareStockTx('IN')" class="py-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold text-base shadow-sm flex items-center justify-center gap-2">
             <i data-lucide="arrow-down-circle" class="w-5 h-5"></i>
             <span id="btn-stock-in">STOCK IN</span>
           </button>
-          <button onclick="prepareStockTx('OUT')" class="py-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-bold text-base shadow-sm flex items-center justify-center gap-2">
+          <button id="btn-out-el" onclick="prepareStockTx('OUT')" class="py-4 rounded-xl bg-rose-600 hover:bg-rose-700 active:scale-[0.99] text-white font-bold text-base shadow-sm flex items-center justify-center gap-2">
             <i data-lucide="arrow-up-circle" class="w-5 h-5"></i>
             <span id="btn-stock-out">STOCK OUT</span>
           </button>
@@ -160,7 +160,7 @@
     </section>
   </main>
 
-  <!-- EXACT 3-BUTTON FIXED BOTTOM NAVIGATION: LEFT Stock | CENTER Home | RIGHT History -->
+  <!-- EXACT 3-BUTTON FIXED BOTTOM NAVIGATION -->
   <nav class="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 safe-bottom">
     <div class="max-w-5xl mx-auto grid grid-cols-3 h-16">
       <button id="nav-stock" onclick="switchTab('stock')" class="flex flex-col items-center justify-center gap-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -220,8 +220,27 @@
     </div>
   </div>
 
-  <script>
-    const STORAGE_KEY = 'stockflow_pro_v1';
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getFirestore, collection, doc, setDoc, onSnapshot,
+      runTransaction, query, orderBy, limit
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCmLarHOWWSH_x1Tw4ZInS9B259d_fvZ5s",
+      authDomain: "stockflow-b57a7.firebaseapp.com",
+      projectId: "stockflow-b57a7",
+      storageBucket: "stockflow-b57a7.firebasestorage.app",
+      messagingSenderId: "171561348134",
+      appId: "1:171561348134:web:fbcbebde33f07e7f618ae7",
+      measurementId: "G-Z6FYV5E26Y"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const STORAGE_KEY = 'stockflow_pro_prefs_v1';
     const I18N = {
       en: {
         dir: 'ltr', title: 'StockFlow Pro', quickEntry: 'Quick Stock Entry',
@@ -241,37 +260,34 @@
       }
     };
 
-    const seedState = () => ({
-      lang: 'en',
-      dark: false,
-      activeCompanyId: 'co-1',
-      companies: [
-        { id: 'co-1', code: 'CO-01', name: 'Apex Distributors', active: true },
-        { id: 'co-2', code: 'CO-02', name: 'Prime Supply Co.', active: true }
-      ],
-      products: [
-        { code: 'PR-001', name: 'Safety Razor', unit: 'piece', minStock: 20, active: true, batches: [{ id: 'b1', companyId: 'co-1', qty: 50, date: new Date().toISOString() }] },
-        { code: 'PR-002', name: 'Herbal Shampoo', unit: 'bottle', minStock: 10, active: true, batches: [{ id: 'b2', companyId: 'co-2', qty: 25, date: new Date().toISOString() }] }
-      ],
+    const prefs = (() => {
+      try {
+        return { lang: 'en', dark: false, activeCompanyId: 'co-1', ...JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') };
+      } catch {
+        return { lang: 'en', dark: false, activeCompanyId: 'co-1' };
+      }
+    })();
+
+    const state = {
+      companies: [],
+      products: [],
       transactions: [],
       logs: [],
-      devices: [{ id: 'dev-admin', name: 'Master Admin Device', role: 'ADMIN', read: true, write: true, del: true, active: true }]
-    });
+      devices: [{ id: 'dev-admin', name: 'Master Admin Device', role: 'ADMIN', read: true, write: true, del: true, active: true }],
+      busy: false
+    };
 
-    let state = loadState();
     let pendingTx = null;
+    let seededOnce = false;
 
-    function loadState() {
-      try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        return raw ? { ...seedState(), ...JSON.parse(raw) } : seedState();
-      } catch {
-        return seedState();
-      }
+    function savePrefs() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(prefs));
     }
 
-    function saveState() {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    function setSyncBadge(text, ok = true) {
+      const el = document.getElementById('device-badge');
+      el.textContent = `Admin • ${text}`;
+      el.className = `text-[11px] ${ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600'}`;
     }
 
     function nowKarachi() {
@@ -279,7 +295,7 @@
     }
 
     function productBalance(p) {
-      return p.batches.reduce((s, b) => s + Number(b.qty || 0), 0);
+      return (p.batches || []).reduce((s, b) => s + Number(b.qty || 0), 0);
     }
 
     function toast(msg) {
@@ -287,14 +303,14 @@
       el.textContent = msg;
       el.classList.remove('hidden');
       clearTimeout(toast._t);
-      toast._t = setTimeout(() => el.classList.add('hidden'), 3000);
+      toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
     function applyPreferences() {
-      const t = I18N[state.lang] || I18N.en;
-      document.documentElement.lang = state.lang;
+      const t = I18N[prefs.lang] || I18N.en;
+      document.documentElement.lang = prefs.lang;
       document.documentElement.dir = t.dir;
-      document.documentElement.classList.toggle('dark', !!state.dark);
+      document.documentElement.classList.toggle('dark', !!prefs.dark);
 
       document.getElementById('app-title').textContent = t.title;
       document.getElementById('home-heading').textContent = t.quickEntry;
@@ -314,24 +330,24 @@
       document.getElementById('kpi-tx-lbl').textContent = t.tx;
       document.getElementById('btn-add-product').textContent = t.addProduct;
       document.getElementById('lang-quick-btn').textContent = t.toggleLabel;
-      document.getElementById('drawer-lang').textContent = state.lang.toUpperCase();
-      document.getElementById('drawer-theme').textContent = state.dark ? 'Dark' : 'Light';
+      document.getElementById('drawer-lang').textContent = prefs.lang.toUpperCase();
+      document.getElementById('drawer-theme').textContent = prefs.dark ? 'Dark' : 'Light';
     }
 
-    function toggleLanguage() {
-      state.lang = state.lang === 'en' ? 'ur' : 'en';
-      saveState();
+    window.toggleLanguage = () => {
+      prefs.lang = prefs.lang === 'en' ? 'ur' : 'en';
+      savePrefs();
       applyPreferences();
       renderAll();
-    }
+    };
 
-    function toggleDarkMode() {
-      state.dark = !state.dark;
-      saveState();
+    window.toggleDarkMode = () => {
+      prefs.dark = !prefs.dark;
+      savePrefs();
       applyPreferences();
-    }
+    };
 
-    function switchTab(tab) {
+    window.switchTab = (tab) => {
       ['home', 'stock', 'history'].forEach(k => {
         document.getElementById('screen-' + k).classList.toggle('hidden', k !== tab);
         const btn = document.getElementById('nav-' + k);
@@ -341,24 +357,24 @@
           : 'font-semibold text-slate-500 dark:text-slate-400');
       });
       renderAll();
-    }
+    };
 
-    function setActiveCompany(id) {
-      state.activeCompanyId = id;
-      saveState();
+    window.setActiveCompany = (id) => {
+      prefs.activeCompanyId = id;
+      savePrefs();
       renderCompaniesSelect();
-    }
+    };
 
     function renderCompaniesSelect() {
       const sel = document.getElementById('company-select');
-      const activeCos = state.companies.filter(c => c.active);
+      const activeCos = state.companies.filter(c => c.active !== false);
       sel.innerHTML = '<option value="">-- Select Company --</option>' +
-        activeCos.map(c => `<option value="${c.id}" ${c.id === state.activeCompanyId ? 'selected' : ''}>${c.code} — ${c.name}</option>`).join('');
-      const co = state.companies.find(c => c.id === state.activeCompanyId);
+        activeCos.map(c => `<option value="${c.id}" ${c.id === prefs.activeCompanyId ? 'selected' : ''}>${c.code} — ${c.name}</option>`).join('');
+      const co = state.companies.find(c => c.id === prefs.activeCompanyId);
       document.getElementById('active-company-pill').textContent = co ? `${co.code}: ${co.name}` : 'No Company';
     }
 
-    function lookupProduct() {
+    window.lookupProduct = () => {
       const code = document.getElementById('entry-code').value.trim().toUpperCase();
       const box = document.getElementById('product-preview');
       if (!code) return box.classList.add('hidden');
@@ -369,10 +385,11 @@
       } else {
         box.innerHTML = `New product code <strong>${code}</strong>. <button onclick="openModal('new-product','${code}')" class="underline text-emerald-600 font-semibold">Create Product</button>`;
       }
-    }
+    };
 
-    function prepareStockTx(type) {
-      const co = state.companies.find(c => c.id === state.activeCompanyId && c.active);
+    window.prepareStockTx = (type) => {
+      if (state.busy) return;
+      const co = state.companies.find(c => c.id === prefs.activeCompanyId && c.active !== false);
       if (type === 'IN' && !co) return toast('Please select an active company first.');
 
       const code = document.getElementById('entry-code').value.trim().toUpperCase();
@@ -386,44 +403,72 @@
 
       pendingTx = { type, code, qty, companyId: co ? co.id : null };
       openModal('confirm-tx');
-    }
+    };
 
-    function commitPendingTx() {
-      if (!pendingTx) return;
+    window.commitPendingTx = async () => {
+      if (!pendingTx || state.busy) return;
+      state.busy = true;
+      setSyncBadge('Saving...', false);
+
       const { type, code, qty, companyId } = pendingTx;
-      const p = state.products.find(x => x.code === code);
       const ts = nowKarachi();
       const txId = 'TX-' + Date.now().toString(36).toUpperCase();
-
-      if (type === 'IN') {
-        p.batches.push({ id: 'B-' + Date.now(), companyId, qty, date: ts });
-      } else {
-        let rem = qty;
-        for (const b of p.batches) {
-          if (rem <= 0) break;
-          const take = Math.min(b.qty, rem);
-          b.qty -= take;
-          rem -= take;
-        }
-        p.batches = p.batches.filter(b => b.qty > 0);
-      }
-
       const co = state.companies.find(c => c.id === companyId);
-      state.transactions.unshift({
-        id: txId, type, code: p.code, name: p.name, qty, unit: p.unit,
-        company: co ? co.name : 'FIFO Pool', timestamp: ts, device: 'Master Admin Device'
-      });
-      state.logs.unshift(`${ts} — ${type} ${qty} ${p.unit} (${p.code}) [${txId}]`);
 
-      saveState();
-      pendingTx = null;
-      closeModal();
-      document.getElementById('entry-code').value = '';
-      document.getElementById('entry-qty').value = '';
-      document.getElementById('product-preview').classList.add('hidden');
-      toast(`${txId} saved`);
-      renderAll();
-    }
+      try {
+        await runTransaction(db, async (transaction) => {
+          const prodRef = doc(db, 'products', code);
+          const snap = await transaction.get(prodRef);
+          if (!snap.exists()) throw new Error('Product not found in cloud');
+
+          const prod = snap.data();
+          let batches = Array.isArray(prod.batches) ? prod.batches.map(b => ({ ...b })) : [];
+
+          if (type === 'IN') {
+            batches.push({ id: 'B-' + Date.now(), companyId, qty, date: ts });
+          } else {
+            let rem = qty;
+            for (const b of batches) {
+              if (rem <= 0) break;
+              const take = Math.min(Number(b.qty || 0), rem);
+              b.qty = Number(b.qty || 0) - take;
+              rem -= take;
+            }
+            if (rem > 0.0001) throw new Error('Insufficient stock');
+            batches = batches.filter(b => Number(b.qty || 0) > 0);
+          }
+
+          transaction.update(prodRef, { batches, updatedAt: Date.now() });
+
+          const txRef = doc(db, 'transactions', txId);
+          transaction.set(txRef, {
+            id: txId, type, code, name: prod.name, qty, unit: prod.unit,
+            company: co ? co.name : 'FIFO Pool',
+            companyId: co ? co.id : null,
+            timestamp: ts, createdAt: Date.now(), device: 'Master Admin Device'
+          });
+
+          const logRef = doc(db, 'logs', 'LOG-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6));
+          transaction.set(logRef, {
+            text: `${ts} — ${type} ${qty} ${prod.unit} (${code}) [${txId}]`,
+            createdAt: Date.now()
+          });
+        });
+
+        pendingTx = null;
+        closeModal();
+        document.getElementById('entry-code').value = '';
+        document.getElementById('entry-qty').value = '';
+        document.getElementById('product-preview').classList.add('hidden');
+        setSyncBadge('Live Synced', true);
+        toast(`${txId} synced`);
+      } catch (err) {
+        setSyncBadge('Sync Error', false);
+        toast(err.message || 'Transaction failed');
+      } finally {
+        state.busy = false;
+      }
+    };
 
     function renderKPIs() {
       document.getElementById('kpi-products').textContent = state.products.length;
@@ -431,7 +476,7 @@
       document.getElementById('kpi-tx').textContent = state.transactions.length;
     }
 
-    function renderStock() {
+    window.renderStock = () => {
       const q = (document.getElementById('stock-search').value || '').trim().toLowerCase();
       const list = document.getElementById('stock-list');
       const items = state.products.filter(p => p.code.toLowerCase().includes(q) || p.name.toLowerCase().includes(q));
@@ -443,7 +488,7 @@
             <div>
               <div class="text-xs font-bold text-slate-500">${p.code}</div>
               <div class="font-bold text-base">${p.name}</div>
-              <div class="text-xs text-slate-500">Min: ${p.minStock || 0} ${p.unit} • Batches: ${p.batches.length}</div>
+              <div class="text-xs text-slate-500">Min: ${p.minStock || 0} ${p.unit} • Batches: ${(p.batches || []).length}</div>
             </div>
             <div class="text-end">
               <div class="text-xl font-bold ${bal === 0 ? 'text-rose-600' : low ? 'text-amber-600' : 'text-emerald-600'}">${bal}</div>
@@ -451,9 +496,9 @@
             </div>
           </div>`;
       }).join('');
-    }
+    };
 
-    function renderHistory() {
+    window.renderHistory = () => {
       const f = document.getElementById('filter-type').value;
       const list = document.getElementById('history-list');
       const rows = state.transactions.filter(t => f === 'ALL' || t.type === f);
@@ -469,9 +514,9 @@
           <div class="font-bold text-base">${t.type === 'IN' ? '+' : '-'}${t.qty} ${t.unit}</div>
         </div>
       `).join('') : '<p class="text-sm text-slate-500">No transactions yet.</p>';
-    }
+    };
 
-    function exportCSV() {
+    window.exportCSV = () => {
       const header = 'ID,Type,Code,Name,Qty,Unit,Company,Timestamp\n';
       const body = state.transactions.map(t => [t.id, t.type, t.code, t.name, t.qty, t.unit, t.company, t.timestamp].map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n');
       const blob = new Blob([header + body], { type: 'text/csv;charset=utf-8;' });
@@ -479,48 +524,57 @@
       a.href = URL.createObjectURL(blob);
       a.download = 'stockflow-history.csv';
       a.click();
-    }
+    };
 
-    function exportBackup() {
-      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    window.exportBackup = () => {
+      const payload = {
+        exportedAt: nowKarachi(),
+        companies: state.companies,
+        products: state.products,
+        transactions: state.transactions,
+        logs: state.logs
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `stockflow-backup-${Date.now()}.json`;
       a.click();
-      toast('Backup downloaded');
-    }
+      toast('Cloud backup downloaded');
+    };
 
-    function importBackup(e) {
+    window.importBackup = async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const r = new FileReader();
-      r.onload = () => {
+      r.onload = async () => {
         try {
           const parsed = JSON.parse(r.result);
           if (!Array.isArray(parsed.products) || !Array.isArray(parsed.companies)) throw new Error('Invalid');
-          state = { ...seedState(), ...parsed };
-          saveState();
-          applyPreferences();
-          renderAll();
-          toast('Backup restored');
+          for (const c of parsed.companies) {
+            if (c.id) await setDoc(doc(db, 'companies', c.id), c, { merge: true });
+          }
+          for (const p of parsed.products) {
+            if (p.code) await setDoc(doc(db, 'products', p.code), p, { merge: true });
+          }
+          toast('Backup restored to Firestore');
         } catch {
           toast('Invalid backup file');
         }
       };
       r.readAsText(file);
-    }
+    };
 
-    function openDrawer() {
+    window.openDrawer = () => {
       document.getElementById('drawer-backdrop').classList.remove('hidden');
       document.getElementById('drawer').classList.remove('translate-x-full', 'rtl:-translate-x-full');
-    }
+    };
 
-    function closeDrawer() {
+    window.closeDrawer = () => {
       document.getElementById('drawer-backdrop').classList.add('hidden');
       document.getElementById('drawer').classList.add('translate-x-full', 'rtl:-translate-x-full');
-    }
+    };
 
-    function openModal(type, arg = '') {
+    window.openModal = (type, arg = '') => {
       const m = document.getElementById('modal');
       const title = document.getElementById('modal-title');
       const body = document.getElementById('modal-body');
@@ -552,64 +606,108 @@
             <input id="co-name" placeholder="Company Name" class="flex-1 rounded-xl border p-2 bg-transparent" />
             <button onclick="addCompany()" class="px-3 rounded-xl bg-emerald-600 text-white font-bold">Add</button>
           </div>
-          <div class="space-y-1.5">${state.companies.map(c => `<div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between"><span><strong>${c.code}</strong> — ${c.name}</span><span class="text-xs">${c.active ? 'Active' : 'Inactive'}</span></div>`).join('')}</div>`;
+          <div class="space-y-1.5">${state.companies.map(c => `<div class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between"><span><strong>${c.code}</strong> — ${c.name}</span><span class="text-xs">${c.active !== false ? 'Active' : 'Inactive'}</span></div>`).join('')}</div>`;
       } else if (type === 'devices') {
         title.textContent = 'Linked Devices & Permissions';
-        body.innerHTML = state.devices.map(d => `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800"><strong>${d.name}</strong> • Role: ${d.role} • READ/WRITE/DELETE enforced</div>`).join('');
+        body.innerHTML = state.devices.map(d => `<div class="p-3 rounded-xl border border-slate-200 dark:border-slate-800"><strong>${d.name}</strong> • Role: ${d.role} • Firestore Collections Active</div>`).join('');
       } else if (type === 'logs') {
         title.textContent = 'Activity Logs';
         body.innerHTML = state.logs.length ? state.logs.map(l => `<div class="p-2 rounded bg-slate-100 dark:bg-slate-800 text-xs">${l}</div>`).join('') : '<p>No logs yet.</p>';
       } else {
         title.textContent = 'About StockFlow Pro';
-        body.innerHTML = '<p>Version 1.0.0 • Bilingual (EN/UR RTL) Stock Management PWA with FIFO batch tracking and Asia/Karachi timestamps.</p>';
+        body.innerHTML = '<p>Version 1.1.0 • Firebase Firestore Multi-Device Sync (companies, products, transactions, logs) with FIFO batch tracking.</p>';
       }
-    }
+    };
 
-    function saveNewProduct() {
+    window.saveNewProduct = async () => {
       const code = document.getElementById('np-code').value.trim().toUpperCase();
       const name = document.getElementById('np-name').value.trim();
       const unit = document.getElementById('np-unit').value.trim() || 'piece';
       const minStock = Number(document.getElementById('np-min').value) || 0;
       if (!code || !name) return toast('Code and name are required.');
       if (state.products.some(p => p.code === code)) return toast('Duplicate product code.');
-      state.products.push({ code, name, unit, minStock, active: true, batches: [] });
-      saveState();
+      await setDoc(doc(db, 'products', code), {
+        code, name, unit, minStock, active: true, batches: [], createdAt: Date.now()
+      });
       closeModal();
       document.getElementById('entry-code').value = code;
-      lookupProduct();
       renderAll();
-      toast('Product added');
-    }
+      toast('Product synced to cloud');
+    };
 
-    function addCompany() {
+    window.addCompany = async () => {
       const code = document.getElementById('co-code').value.trim().toUpperCase();
       const name = document.getElementById('co-name').value.trim();
       if (!code || !name) return toast('Enter code and name.');
       const id = 'co-' + Date.now();
-      state.companies.push({ id, code, name, active: true });
-      state.activeCompanyId = id;
-      saveState();
-      renderCompaniesSelect();
+      await setDoc(doc(db, 'companies', id), { id, code, name, active: true, createdAt: Date.now() });
+      prefs.activeCompanyId = id;
+      savePrefs();
+      toast('Company synced to cloud');
       openModal('companies');
-      toast('Company added');
-    }
+    };
 
-    function closeModal() {
+    window.closeModal = () => {
       const m = document.getElementById('modal');
       m.classList.add('hidden');
       m.classList.remove('flex');
-    }
+    };
 
     function renderAll() {
       renderCompaniesSelect();
       renderKPIs();
       renderStock();
       renderHistory();
+      lookupProduct();
       lucide.createIcons();
+    }
+
+    async function seedInitialCloudIfEmpty() {
+      if (seededOnce) return;
+      seededOnce = true;
+      if (state.companies.length === 0) {
+        await setDoc(doc(db, 'companies', 'co-1'), { id: 'co-1', code: 'CO-01', name: 'Apex Distributors', active: true }, { merge: true });
+        await setDoc(doc(db, 'companies', 'co-2'), { id: 'co-2', code: 'CO-02', name: 'Prime Supply Co.', active: true }, { merge: true });
+      }
+      if (state.products.length === 0) {
+        await setDoc(doc(db, 'products', 'PR-001'), {
+          code: 'PR-001', name: 'Safety Razor', unit: 'piece', minStock: 20, active: true,
+          batches: [{ id: 'b1', companyId: 'co-1', qty: 50, date: nowKarachi() }]
+        }, { merge: true });
+      }
     }
 
     applyPreferences();
     renderAll();
+
+    onSnapshot(collection(db, 'companies'), (snap) => {
+      state.companies = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      if (!prefs.activeCompanyId && state.companies[0]) prefs.activeCompanyId = state.companies[0].id;
+      setSyncBadge('Live Synced', true);
+      renderAll();
+    }, () => setSyncBadge('Offline / Rules', false));
+
+    onSnapshot(collection(db, 'products'), (snap) => {
+      state.products = snap.docs.map(d => ({ code: d.id, ...d.data() }));
+      setSyncBadge('Live Synced', true);
+      renderAll();
+    }, () => setSyncBadge('Offline / Rules', false));
+
+    onSnapshot(query(collection(db, 'transactions'), orderBy('createdAt', 'desc'), limit(200)), (snap) => {
+      state.transactions = snap.docs.map(d => d.data());
+      renderKPIs();
+      renderHistory();
+    });
+
+    onSnapshot(query(collection(db, 'logs'), orderBy('createdAt', 'desc'), limit(100)), (snap) => {
+      state.logs = snap.docs.map(d => d.data().text);
+    });
+
+    setTimeout(() => {
+      if (state.companies.length === 0 && state.products.length === 0) {
+        seedInitialCloudIfEmpty().catch(() => {});
+      }
+    }, 1500);
   </script>
 </body>
 </html>
