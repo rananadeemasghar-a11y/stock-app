@@ -1,1 +1,11 @@
 
+{
+  "name": "StockFlow Pro",
+  "short_name": "StockFlow",
+  "start_url": "/stock-app/",
+  "scope": "/stock-app/",
+  "display": "standalone",
+  "background_color": "#0b0f19",
+  "theme_color": "#0b0f19",
+  "icons": []
+}
