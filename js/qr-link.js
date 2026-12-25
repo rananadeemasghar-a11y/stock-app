@@ -1,15 +1,29 @@
 let activeStream = null;
 let scanTimerId = null;
 
-export function createDeviceLinkPayload(uid = "pending") {
+export const QR_TTL_SECONDS = 30;
+
+export function createDeviceLinkPayload(uid) {
   const token = crypto.randomUUID ? crypto.randomUUID() : String(Date.now());
+  const createdAt = Date.now();
   return JSON.stringify({
     app: "stockflow-pro",
     project: "stockflow-b57a7",
     uid,
     token,
-    createdAt: Date.now()
+    createdAt,
+    expiresAt: createdAt + QR_TTL_SECONDS * 1000
   });
+}
+
+export function isQrExpired(payloadText) {
+  try {
+    const data = JSON.parse(payloadText);
+    if (!data.expiresAt) return true;
+    return Date.now() > data.expiresAt;
+  } catch {
+    return true;
+  }
 }
 
 export function getQrImageUrl(payloadText) {
@@ -61,7 +75,7 @@ export async function startQrCameraScan(videoEl, onDetected, onStatus) {
         return;
       }
     } catch {
-      // Frame decode miss ho to agla frame try karein
+      // Frame miss ho to agla frame try karein
     }
 
     scanTimerId = requestAnimationFrame(tick);
