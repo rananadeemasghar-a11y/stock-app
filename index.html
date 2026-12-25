@@ -158,9 +158,7 @@
 
       const btn = document.getElementById("googleBtn");
       if (btn) btn.disabled = true;
-
       try {
-              try {
         await signInWithPopup(auth, provider);
       } catch (err) {
         console.error("Google login error:", err);
