@@ -1,415 +1,45 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>StockFlow Pro</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <script src="https://unpkg.com/html5-qrcode"></script>
-  <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-    import {
-      getAuth,
-      GoogleAuthProvider,
-      signInWithPopup,
-      signInWithRedirect,
-      getRedirectResult,
-      signOut,
-      onAuthStateChanged
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-    import {
-      getFirestore,
-      collection,
-      doc,
-      setDoc,
-      deleteDoc,
-      onSnapshot,
-      serverTimestamp
-    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-
-    // APNI FIREBASE SETTINGS -> GENERAL -> STOCKFLOW SE REAL VALUES YAHAN DALEIN
-      const firebaseConfig = {
-      apiKey: "AIzaSyCmLarHoWWSH_x1Tw4ZInS9B259d_fvZ5s",
-      authDomain: "stockflow-b57a7.firebaseapp.com",
-      projectId: "stockflow-b57a7",
-      storageBucket: "stockflow-b57a7.firebasestorage.app",
-      messagingSenderId: "171561348134",
-      appId: "1:171561348134:web:fbcbebde33f07e7f618ae7"
-    };
-
-    const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
-    const db = getFirestore(app);
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-
-    let currentUser = null;
-    let items = [];
-    let unsubscribeItems = null;
-    let qrScanner = null;
-    let isSigningIn = false;
-
-    const LOCAL_KEY = "stockflow_items_v1";
-
-    function showAuthError(msg) {
-      const box = document.getElementById("authError");
-      if (!box) return;
-      box.textContent = msg;
-      box.classList.remove("hidden");
-    }
-
-    function clearAuthError() {
-      const box = document.getElementById("authError");
-      if (!box) return;
-      box.textContent = "";
-      box.classList.add("hidden");
-    }
-
-    function loadLocalItems() {
-      try {
-        const raw = localStorage.getItem(LOCAL_KEY);
-        return raw ? JSON.parse(raw) : [];
-      } catch {
-        return [];
-      }
-    }
-
-    function saveLocalItems(data) {
-      try {
-        localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
-      } catch {}
-    }
-
-    function setStatus(text, isError = false) {
-      const el = document.getElementById("syncStatus");
-      if (!el) return;
-      el.textContent = text;
-      el.className = isError
-        ? "text-xs px-2.5 py-1 rounded-full bg-red-900/60 text-red-200 border border-red-700"
-        : "text-xs px-2.5 py-1 rounded-full bg-emerald-900/60 text-emerald-200 border border-emerald-700";
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function renderItems() {
-      const list = document.getElementById("itemsList");
-      const totalQtyEl = document.getElementById("totalQty");
-      const totalSkusEl = document.getElementById("totalSkus");
-
-      totalSkusEl.textContent = items.length;
-      totalQtyEl.textContent = items.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
-
-      if (!items.length) {
-        list.innerHTML = `<div class="text-center text-slate-400 py-8 border border-dashed border-slate-700 rounded-xl">Koi stock item nahi mila. Upar se item add karein.</div>`;
-        return;
-      }
-
-      list.innerHTML = items.map(item => `
-        <div class="flex items-center justify-between bg-slate-900/80 border border-slate-800 rounded-xl p-3.5">
-          <div>
-            <div class="font-semibold text-white">${escapeHtml(item.name)}</div>
-            <div class="text-xs text-slate-400">SKU: ${escapeHtml(item.sku || "-")}</div>
-          </div>
-          <div class="flex items-center gap-3">
-            <button onclick="window.adjustQty('${item.id}', -1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">-</button>
-            <span class="min-w-[2.5rem] text-center font-bold text-emerald-300">${Number(item.qty) || 0}</span>
-            <button onclick="window.adjustQty('${item.id}', 1)" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold">+</button>
-            <button onclick="window.removeItem('${item.id}')" class="text-red-400 hover:text-red-300 p-1.5" title="Delete">
-              <i data-lucide="trash-2" class="w-4 h-4"></i>
-            </button>
-          </div>
-        </div>
-      `).join("");
-
-      if (window.lucide) window.lucide.createIcons();
-    }
-
-    function subscribeUserItems(uid) {
-      if (unsubscribeItems) unsubscribeItems();
-      const colRef = collection(db, "users", uid, "items");
-      unsubscribeItems = onSnapshot(
-        colRef,
-        (snap) => {
-          items = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-            .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
-          saveLocalItems(items);
-          renderItems();
-          setStatus("Cloud Synced");
-        },
-        (err) => {
-          console.error(err);
-          setStatus("Sync Error: " + err.code, true);
-        }
-      );
-    }
-
-    window.loginWithGoogle = async function () {
-      if (isSigningIn) return;
-      isSigningIn = true;
-      clearAuthError();
-
-      const btn = document.getElementById("googleBtn");
-      if (btn) btn.disabled = true;
-      try {
-        await signInWithPopup(auth, provider);
-      } catch (err) {
-        console.error("Google login error:", err);
-        showAuthError("Code: " + (err.code || "unknown") + " | " + (err.message || ""));
-            } finally {
-        isSigningIn = false;
-        if (btn) btn.disabled = false;
-      }
-    };
-    window.logoutUser = async function () {
-      if (unsubscribeItems) unsubscribeItems();
-      await signOut(auth);
-    };
-
-    window.addItem = async function (e) {
-      e.preventDefault();
-      const nameEl = document.getElementById("itemName");
-      const skuEl = document.getElementById("itemSku");
-      const qtyEl = document.getElementById("itemQty");
-
-      const name = nameEl.value.trim();
-      const sku = skuEl.value.trim();
-      const qty = Math.max(0, parseInt(qtyEl.value, 10) || 0);
-      if (!name) return;
-
-      const id = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
-      const payload = { name, sku, qty, updatedAt: serverTimestamp() };
-
-      if (currentUser) {
-        await setDoc(doc(db, "users", currentUser.uid, "items", id), payload);
-      } else {
-        items.push({ id, name, sku, qty });
-        saveLocalItems(items);
-        renderItems();
-      }
-
-      nameEl.value = "";
-      skuEl.value = "";
-      qtyEl.value = "1";
-    };
-
-    window.adjustQty = async function (id, delta) {
-      const target = items.find(i => i.id === id);
-      if (!target) return;
-      const nextQty = Math.max(0, (Number(target.qty) || 0) + delta);
-
-      if (currentUser) {
-        await setDoc(doc(db, "users", currentUser.uid, "items", id), {
-          qty: nextQty,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-      } else {
-        target.qty = nextQty;
-        saveLocalItems(items);
-        renderItems();
-      }
-    };
-
-    window.removeItem = async function (id) {
-      if (currentUser) {
-        await deleteDoc(doc(db, "users", currentUser.uid, "items", id));
-      } else {
-        items = items.filter(i => i.id !== id);
-        saveLocalItems(items);
-        renderItems();
-      }
-    };
-
-    window.openQrModal = function () {
-      const modal = document.getElementById("qrModal");
-      const container = document.getElementById("qrBox");
-      const linkText = document.getElementById("qrLinkText");
-      container.innerHTML = "";
-
-      const baseUrl = "https://rananadeemasghar-a11y.github.io/stock-app/";
-      const shareUrl = currentUser
-              ? `${baseUrl}?pair=${encodeURIComponent(currentUser.uid)}`
-        : baseUrl;
-
-      linkText.textContent = shareUrl;
-      new QRCode(container, { text: shareUrl, width: 196, height: 196 });
-      modal.classList.remove("hidden");
-    };
-
-    window.closeQrModal = function () {
-      document.getElementById("qrModal").classList.add("hidden");
-    };
-
-    window.openScanModal = async function () {
-      const modal = document.getElementById("scanModal");
-      modal.classList.remove("hidden");
-      clearAuthError();
-
-      try {
-        if (!qrScanner) {
-          qrScanner = new Html5Qrcode("qrReader");
-        }
-        await qrScanner.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 220, height: 220 } },
-          (decodedText) => {
-            window.closeScanModal();
-            try {
-              const url = new URL(decodedText);
-              const pairId = url.searchParams.get("pair");
-              if (pairId) {
-                localStorage.setItem("stockflow_paired_uid", pairId);
-                alert("Device pair code save ho gaya. Ab Google Sign-In karein ya owner permission verify karein.");
-              } else {
-                window.location.href = decodedText;
-              }
-            } catch {
-              showAuthError("Invalid QR code.");
-            }
-          },
-          () => {}
-        );
-      } catch (err) {
-        showAuthError("Camera start nahi ho saka: " + (err.message || err));
-      }
-    };
-
-    window.closeScanModal = async function () {
-      const modal = document.getElementById("scanModal");
-      modal.classList.add("hidden");
-      if (qrScanner && qrScanner.isScanning) {
-        try { await qrScanner.stop(); } catch {}
-      }
-    };
-
-    getRedirectResult(auth).catch((err) => {
-      if (err && err.code) {
-        showAuthError("Redirect result error: " + err.code);
-      }
-    });
-
-    onAuthStateChanged(auth, (user) => {
-      currentUser = user;
-      const authScreen = document.getElementById("authScreen");
-      const appScreen = document.getElementById("appScreen");
-      const userEmailEl = document.getElementById("userEmail");
-
-      if (user) {
-        authScreen.classList.add("hidden");
-        appScreen.classList.remove("hidden");
-        userEmailEl.textContent = user.email || user.uid;
-        subscribeUserItems(user.uid);
-      } else {
-        if (unsubscribeItems) unsubscribeItems();
-        items = loadLocalItems();
-        renderItems();
-        authScreen.classList.remove("hidden");
-        appScreen.classList.add("hidden");
-        setStatus("Guest / Offline");
-      }
-      if (window.lucide) window.lucide.createIcons();
-    });
-  </script>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/app.css" />
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen">
-  <!-- Login Screen (2 Options: Google + QR Scan) -->
-  <div id="authScreen" class="min-h-screen flex items-center justify-center p-4">
-    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4 shadow-xl">
-      <div class="space-y-1 text-center">
-        <h1 class="text-2xl font-bold text-white">StockFlow Pro</h1>
-        <p class="text-sm text-slate-400">Gmail se sign-in karein ya doosre device ka QR scan karke link karein.</p>
-      </div>
+<body>
+  <main id="auth-screen" class="card">
+    <h1>StockFlow Pro</h1>
+    <p class="subtitle">Gmail se sign-in karein ya doosre device ka QR scan karke link karein.</p>
 
-      <div id="authError" class="hidden text-xs text-red-200 bg-red-950/70 border border-red-700 rounded-xl p-3"></div>
+    <div id="error-box" class="error-box hidden" role="alert"></div>
 
-      <button id="googleBtn" onclick="loginWithGoogle()" class="w-full py-3 px-4 rounded-xl bg-white text-slate-900 font-semibold hover:bg-slate-100 transition flex items-center justify-center gap-2">
-        <i data-lucide="log-in" class="w-5 h-5"></i>
-        Continue with Google
-      </button>
+    <button id="google-login-btn" class="btn btn-primary" type="button">
+      Continue with Google
+    </button>
 
-      <button onclick="openScanModal()" class="w-full py-3 px-4 rounded-xl bg-indigo-600 text-white font-semibold hover:bg-indigo-500 transition flex items-center justify-center gap-2">
-        <i data-lucide="qr-code" class="w-5 h-5"></i>
-        Link Device via QR Code
-      </button>
-    </div>
-  </div>
+    <button id="qr-link-btn" class="btn btn-secondary" type="button">
+      Link Device via QR Code
+    </button>
 
-  <!-- Main App -->
-  <div id="appScreen" class="hidden max-w-3xl mx-auto p-4 space-y-5">
-    <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-slate-800 rounded-2xl p-4">
-      <div>
-        <h1 class="text-xl font-bold text-white">StockFlow Pro</h1>
-        <p id="userEmail" class="text-xs text-slate-400"></p>
-      </div>
-      <div class="flex items-center gap-2">
-        <span id="syncStatus" class="text-xs px-2.5 py-1 rounded-full bg-emerald-900/60 text-emerald-200 border border-emerald-700">Ready</span>
-        <button onclick="openQrModal()" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium flex items-center gap-1.5">
-          <i data-lucide="qr-code" class="w-4 h-4"></i>
-          Device QR
-        </button>
-        <button onclick="logoutUser()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">
-          Logout
-        </button>
-      </div>
-    </header>
-
-    <section class="grid grid-cols-2 gap-3">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <div class="text-xs text-slate-400">Total SKUs</div>
-        <div id="totalSkus" class="text-2xl font-bold text-white mt-1">0</div>
-      </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-        <div class="text-xs text-slate-400">Total Quantity</div>
-        <div id="totalQty" class="text-2xl font-bold text-emerald-400 mt-1">0</div>
-      </div>
+    <section id="qr-panel" class="qr-panel hidden">
+      <p id="qr-status">QR session tayar ho raha hai...</p>
+      <div id="qr-code-box" class="qr-box"></div>
     </section>
+  </main>
 
-    <form onsubmit="addItem(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-slate-900 border border-slate-800 rounded-2xl p-4">
-      <input id="itemName" type="text" required placeholder="Item name" class="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500" />
-      <input id="itemSku" type="text" placeholder="SKU (optional)" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500" />
-      <div class="flex gap-2">
-        <input id="itemQty" type="number" min="0" value="1" class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm outline-none focus:border-indigo-500" />
-        <button type="submit" class="flex-1 bg-emerald-600 hover:bg-emerald-500 rounded-xl px-3 py-2.5 text-sm font-semibold">Add</button>
+  <section id="app-screen" class="card hidden">
+    <div class="topbar">
+      <div>
+        <h2>Dashboard</h2>
+        <p id="user-info" class="subtitle"></p>
       </div>
-    </form>
-
-    <section id="itemsList" class="space-y-2.5"></section>
-  </div>
-
-  <!-- Show QR Modal -->
-  <div id="qrModal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-4 text-center">
-      <h2 class="text-lg font-bold text-white">Device QR Link</h2>
-      <div id="qrBox" class="flex justify-center bg-white p-3 rounded-xl"></div>
-      <p id="qrLinkText" class="text-xs text-slate-400 break-all"></p>
-      <button onclick="closeQrModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">Close</button>
+      <button id="logout-btn" class="btn btn-secondary" type="button">Sign Out</button>
     </div>
-  </div>
+    <div id="stock-content">Stock data yahan load hoga.</div>
+  </section>
 
-  <!-- Scan QR Modal -->
-  <div id="scanModal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl p-5 max-w-sm w-full space-y-4 text-center">
-      <h2 class="text-lg font-bold text-white">QR Code Scan Karein</h2>
-      <div id="qrReader" class="w-full rounded-xl overflow-hidden bg-black"></div>
-      <button onclick="closeScanModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium">Cancel</button>
-    </div>
-  </div>
-  <script>
-  window.addEventListener("error", function (e) {
-    var box = document.getElementById("authError");
-    if (box) {
-      box.textContent = "JS Error: " + e.message;
-      box.classList.remove("hidden");
-    }
-  });
-</script>
-
+  <script type="module" src="./js/app.js"></script>
 </body>
 </html>
