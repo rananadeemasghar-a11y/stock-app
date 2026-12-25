@@ -1,1 +1,50 @@
 
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  font-family: system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 24px;
+  display: grid;
+  gap: 14px;
+}
+
+.subtitle { color: var(--muted); margin: 0; font-size: 0.95rem; }
+.hidden { display: none; }
+
+.btn {
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primary { background: var(--primary); color: var(--primary-text); }
+.btn-secondary { background: var(--secondary); color: #fff; }
+
+.error-box {
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  font-size: 0.9rem;
+}
+
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.qr-panel { padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
+.qr-box { min-height: 140px; display: grid; place-items: center; background: #fff; color: #000; border-radius: 10px; }
