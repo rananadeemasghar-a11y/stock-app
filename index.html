@@ -160,18 +160,15 @@
       if (btn) btn.disabled = true;
 
       try {
+              try {
         await signInWithPopup(auth, provider);
-            } catch (err) {
+      } catch (err) {
         console.error("Google login error:", err);
-              showAuthError("Code: " + (err.code || "unknown") + " | " + (err.message || ""));
-      }
-
+        showAuthError("Code: " + (err.code || "unknown") + " | " + (err.message || ""));
       } finally {
         isSigningIn = false;
         if (btn) btn.disabled = false;
       }
-    };
-
     window.logoutUser = async function () {
       if (unsubscribeItems) unsubscribeItems();
       await signOut(auth);
