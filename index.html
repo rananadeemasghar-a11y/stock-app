@@ -23,11 +23,23 @@
       Link Device via QR Code
     </button>
 
-    <section id="qr-panel" class="qr-panel hidden">
+        <section id="qr-panel" class="qr-panel hidden">
       <p id="qr-status">QR session tayar ho raha hai...</p>
-      <div id="qr-code-box" class="qr-box"></div>
+      <img id="qr-image" class="qr-image" alt="QR Code" />
+      <pre id="qr-payload-text" class="qr-payload"></pre>
+
+      <div class="qr-actions">
+        <button id="qr-scan-btn" class="btn btn-secondary" type="button">
+          Scan QR with Camera
+        </button>
+        <button id="qr-stop-btn" class="btn btn-secondary hidden" type="button">
+          Stop Camera
+        </button>
+      </div>
+
+      <video id="qr-video" class="qr-video hidden" playsinline muted></video>
+      <p id="qr-scan-result" class="subtitle"></p>
     </section>
-  </main>
 
   <section id="app-screen" class="card hidden">
     <div class="topbar">
